@@ -2,6 +2,7 @@
 import Layout from '../../layouts/ContentLayout.astro'
 import Copyright from '../pages/Copyright.astro'
 import TOC from '../pages/TOC.astro'
+import MobileTOC from '../pages/MobileTOC.astro'
 
 import '../../assets/styles/article-content.css'
 import '../../assets/styles/page-presentation.css'
@@ -19,9 +20,7 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
     <p>{en ? 'Waiting for local preview…' : '等待本地预览…'}</p>
   </div>
   <TOC headings={[]} slot='sidebar' />
-  <details slot='mobile-toc'>
-    <summary>{en ? 'On this page' : '本页目录'}</summary><TOC headings={[]} />
-  </details>
+  <MobileTOC headings={[]} slot='mobile-toc' />
   <div class='article-body' data-preview-body></div>
   <div data-preview-bottom slot='bottom' hidden>
     <Copyright data={blank} />
@@ -42,7 +41,6 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   :global(html[data-preview-compact] body) { padding-top:0; padding-bottom:1rem; }
   :global(html[data-preview-compact] body>div.w-full) { padding:0 1.25rem; }
   :global(html[data-preview-compact] .content-layout) { margin-top:1.25rem; }
-  :global(html[data-preview-compact] .mobile-toc) { top:0; }
   :global(html[data-preview-compact] .content-sidebar) { top:1.25rem; }
   .preview-comments {
     border: 1px solid hsl(var(--border));
@@ -137,6 +135,9 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
       comments.hidden = data.comment === false || data.draft === true
       if (kind === 'post' && !comments.hidden)
         headings.push({ depth: 2, slug: 'comments', text: en ? 'Conversation' : '留言与交流' })
+      document.querySelector('mobile-toc summary')?.setAttribute(
+        'aria-label', en ? 'Table of contents' : '本页目录'
+      )
       document.querySelectorAll('toc-heading').forEach((old) => {
         const toc = document.createElement('toc-heading')
         toc.setAttribute('role', 'navigation')

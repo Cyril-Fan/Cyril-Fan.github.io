@@ -7,6 +7,7 @@ import 'katex/dist/katex.min.css'
 
 import { Comment } from '@/components/advanced'
 import { ArticleBottom, Copyright, Hero, TOC } from '@/components/pages'
+import MobileTOC from '@/components/pages/MobileTOC.astro'
 import PageLayout from '@/layouts/ContentLayout.astro'
 import { contentImage } from '../lib/content-image'
 import { readingTime } from '../lib/blog-presentation'
@@ -52,7 +53,7 @@ const tocHeadings=[...headings,...(!isDraft&&enableComment?[{depth:2,slug:'comme
   back={Astro.currentLocale === 'en' ? '/en/blog/all' : '/blog/all'}
 >
   {!!tocHeadings.length && <TOC headings={tocHeadings} slot='sidebar' />}
-  {!!tocHeadings.length && <details slot='mobile-toc'><summary>{Astro.currentLocale==='en'?'On this page':'本页目录'}</summary><TOC headings={tocHeadings}/></details>}
+  {!!tocHeadings.length && <MobileTOC headings={tocHeadings} slot='mobile-toc' />}
 
   <Hero {data} {filePath} remarkPluginFrontmatter={{...remarkPluginFrontmatter,minutesRead:readingTime(body||'',Astro.currentLocale==='en')}} fallback={Astro.currentLocale==='en'&&!/index-en\.mdx?$/.test(filePath||'')} slot='header' />
 

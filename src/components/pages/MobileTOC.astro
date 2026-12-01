@@ -1,0 +1,128 @@
+---
+import type { MarkdownHeading } from 'astro'
+import TOC from './TOC.astro'
+
+interface Props {
+  headings: MarkdownHeading[]
+  showOnTablet?: boolean
+}
+
+const { headings, showOnTablet = false } = Astro.props
+const label = Astro.currentLocale === 'en' ? 'Table of contents' : '本页目录'
+---
+
+<mobile-toc class:list={['mobile-toc', { 'show-on-tablet': showOnTablet }]}>
+  <details>
+    <summary aria-label={label} aria-controls='mobile-page-contents'>
+      <svg class='toc-open-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'>
+        <path d='M9 6h10M9 12h10M9 18h10M5 6h.1M5 12h.1M5 18h.1' />
+      </svg>
+      <svg class='toc-close-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'>
+        <path d='m6 6 12 12m0-12L6 18' />
+      </svg>
+    </summary>
+    <div id='mobile-page-contents' class='mobile-toc-panel'>
+      <TOC {headings} />
+    </div>
+  </details>
+</mobile-toc>
+
+<style>
+  mobile-toc {
+    --toc-control-size: 2.5rem;
+    display: none;
+    position: fixed;
+    inset-inline-end: 1rem;
+    inset-block-end: 2rem;
+    z-index: 90;
+  }
+  @media (max-width: 767.98px) {
+    mobile-toc:has(:global(toc-heading .toc-link)) { display: block; }
+  }
+  @media (max-width: 1023.98px) {
+    mobile-toc.show-on-tablet:has(:global(toc-heading .toc-link)) { display: block; }
+  }
+  @media (min-width: 640px) {
+    mobile-toc { --toc-control-size: 3rem; inset-inline-end: 2rem; }
+  }
+  :global(html:not([data-preview-compact]) #to-top-btn[data-show='true']) ~ mobile-toc {
+    inset-block-end: calc(2rem + var(--toc-control-size) + .625rem);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    mobile-toc { transition: inset-block-end .2s ease; }
+  }
+  summary {
+    display: grid;
+    place-items: center;
+    inline-size: var(--toc-control-size);
+    block-size: var(--toc-control-size);
+    border: 1px solid hsl(var(--border));
+    border-radius: 50%;
+    background: hsl(var(--muted));
+    color: hsl(var(--muted-foreground));
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 3px;
+  }
+  details[open] > summary { color: hsl(var(--primary)); }
+  summary svg { inline-size: 1.25rem; block-size: 1.25rem; }
+  details:not([open]) .toc-close-icon, details[open] .toc-open-icon { display: none; }
+  .mobile-toc-panel {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: calc(100% + .625rem);
+    inline-size: min(17rem, calc(100vw - 2rem));
+    max-block-size: min(40vh, 22rem);
+    max-block-size: min(40dvh, 22rem);
+    padding: .9rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid hsl(var(--border));
+    border-radius: .75rem;
+    background: hsl(var(--background));
+    box-shadow: 0 8px 24px rgb(0 0 0 / .12);
+    font-size: .85rem;
+  }
+</style>
+
+<script>
+  class MobileTOC extends HTMLElement {
+    private controller?: AbortController
+
+    connectedCallback() {
+      this.controller?.abort()
+      this.controller = new AbortController()
+      const { signal } = this.controller
+      const disclosure = this.querySelector('details')
+      const toggle = disclosure?.querySelector('summary')
+      if (!disclosure || !toggle) return
+
+      document.addEventListener('click', (event) => {
+        if (disclosure.open && event.target instanceof Node && !this.contains(event.target)) {
+          disclosure.open = false
+        }
+      }, { signal })
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !disclosure.open || event.defaultPrevented) return
+        disclosure.open = false
+        if (this.contains(document.activeElement)) {
+          event.preventDefault()
+          toggle.focus({ preventScroll: true })
+        }
+      }, { signal })
+      window.addEventListener('resize', () => {
+        if (disclosure.open && !this.getClientRects().length) disclosure.open = false
+      }, { signal })
+    }
+
+    disconnectedCallback() {
+      this.controller?.abort()
+    }
+  }
+
+  if (!customElements.get('mobile-toc')) customElements.define('mobile-toc', MobileTOC)
+</script>

@@ -2,6 +2,7 @@
 import type { MarkdownHeading, MarkdownLayoutProps } from 'astro'
 
 import { BackToTop, TOC } from '@/components/pages'
+import MobileTOC from '@/components/pages/MobileTOC.astro'
 import { Button, Icon } from '@/components/user'
 import { cn } from '@/utils'
 import PageLayout from '@/layouts/BaseLayout.astro'
@@ -68,4 +69,5 @@ const socialImage = heroImage?.src ?? '/avatar/avatar.png'
   </main>
 
   <BackToTop header='content-header' content='content' />
+  {!!headings.length && <MobileTOC {headings} showOnTablet />}
 </PageLayout>
