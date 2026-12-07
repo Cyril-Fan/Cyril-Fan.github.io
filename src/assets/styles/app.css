@@ -1,4 +1,5 @@
 @import "tailwindcss" source("../../");
+@import "./glass.css";
 @config "../../../tailwind.config.mjs";
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -62,46 +63,46 @@
 
 @layer base {
   :root {
-    --background: 210 33% 99%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
+    --background: 225 13% 96%;
+    --foreground: 220 31% 12%;
+    --card: 220 16% 99%;
     --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
+    --popover: 220 16% 98%;
     --popover-foreground: 240 10% 3.9%;
-    --primary: 200 29% 45%;
+    --primary: 202 49% 36%;
     --primary-foreground: 0 0% 92.5%;
-    --secondary: 240 4.8% 95.9%;
+    --secondary: 216 31% 94%;
     --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95%;
-    --muted-foreground: 240 3.8% 28.1%;
-    --accent: 240 4.8% 95.9%;
+    --muted: 215 31% 93%;
+    --muted-foreground: 219 17% 29%;
+    --accent: 214 42% 92%;
     --accent-foreground: 240 5.9% 10%;
     --destructive: 0 72.22% 50.59%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 88%;
-    --input: 240 5.9% 90%;
+    --border: 215 26% 82%;
+    --input: 215 27% 81%;
     --ring: 240 5.9% 10%;
     --radius: 0.5rem;
   }
   .dark {
-    --background: 240 20.54% 5.2%;
+    --background: 225 13% 8%;
     --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
+    --card: 225 14% 15%;
     --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
+    --popover: 225 14% 13%;
     --popover-foreground: 0 0% 98%;
-    --primary: 195 95% 85%;
+    --primary: 199 78% 79%;
     --primary-foreground: 240 3.7% 15.9%;
-    --secondary: 240 3.7% 15.9%;
+    --secondary: 219 28% 20%;
     --secondary-foreground: 0 0% 98%;
-    --muted: 240 5.9% 12%;
-    --muted-foreground: 240 5% 74.9%;
-    --accent: 240 3.7% 15.9%;
+    --muted: 221 31% 17%;
+    --muted-foreground: 216 23% 78%;
+    --accent: 216 29% 23%;
     --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 19.9%;
-    --input: 240 3.7% 15.9%;
+    --border: 216 23% 31%;
+    --input: 216 25% 33%;
     --ring: 240 4.9% 83.9%;
   }
 }

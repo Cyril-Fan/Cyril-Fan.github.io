@@ -23,11 +23,11 @@ const socialLinks = ([
 ] as const).filter(({ icon, href }) => icon === 'email' ? Boolean(href) : safeUrl(href))
 ---
 
-<PageLayout meta={{ title: en ? 'Home' : '首页' }} highlightColor='#659EB966'>
+<PageLayout meta={{ title: en ? 'Home' : '首页' }}>
   <main class='home-layout'>
     <section class='home-profile animate' id='content-header'>
       <div class='profile-heading'>
-        <img src={profileAvatar(profile.avatar)} alt={p.name} class='profile-avatar shrink-0 rounded-lg border p-1' width='176' height='176' loading='eager' />
+        <img src={profileAvatar(profile.avatar)} alt={p.name} class='profile-avatar glass-card shrink-0 rounded-2xl border p-1.5' width='176' height='176' loading='eager' />
         <div class='profile-details flex min-w-0 flex-col gap-y-4'>
           <h1 class='text-3xl font-bold'>{p.homeName}</h1>
           {socialLinks.length > 0 && (

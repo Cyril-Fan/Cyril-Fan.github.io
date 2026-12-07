@@ -112,7 +112,7 @@ export function renderPublication(p: any, en = false) {
     ['corresponding', '†', en ? 'Corresponding author' : '通讯作者'],
     ['project-leader', '‡', en ? 'Project leader' : '项目负责人']
   ]
-  return `<article class="publication-card academic-card">${image ? `<img class="academic-image" src="${e(image)}" alt="${e(p.imageAlt || p.title)}" loading="lazy" />` : ''}<div class="academic-card-content"><h3>${e(p.title)}</h3><div class="academic-badges">${badge(p.type, en)}${p.status !== p.type ? badge(p.status, en) : ''}</div>
+  return `<article class="publication-card academic-card glass-card">${image ? `<img class="academic-image" src="${e(image)}" alt="${e(p.imageAlt || p.title)}" loading="lazy" />` : ''}<div class="academic-card-content"><h3>${e(p.title)}</h3><div class="academic-badges">${badge(p.type, en)}${p.status !== p.type ? badge(p.status, en) : ''}</div>
  <p class="academic-authors">${authors
    .map((a: any) => {
      const name = a.isMe ? `<strong>${e(a.name)}</strong>` : e(a.name),
@@ -157,7 +157,7 @@ export function renderProjects(items: any[] = [], en = false) {
   return `<div class="academic-projects">${items
     .map((p) => {
       const image = safeDisplayUrl(p.image, true)
-      return `<article class="project-card academic-card">${image ? `<img class="academic-image" src="${e(image)}" alt="${e(p.imageAlt || p.title)}" loading="lazy"/>` : ''}<div class="academic-card-content"><div class="project-heading"><h3>${e(p.title)}</h3>${p.status ? badge(p.status, en) : ''}</div>${p.category || p.year ? `<p class="academic-venue">${e([p.category, p.year].filter(Boolean).join(' · '))}</p>` : ''}<p class="academic-description">${e(p.description)}</p>${renderResourceLinks(p.links)}</div></article>`
+      return `<article class="project-card academic-card glass-card">${image ? `<img class="academic-image" src="${e(image)}" alt="${e(p.imageAlt || p.title)}" loading="lazy"/>` : ''}<div class="academic-card-content"><div class="project-heading"><h3>${e(p.title)}</h3>${p.status ? badge(p.status, en) : ''}</div>${p.category || p.year ? `<p class="academic-venue">${e([p.category, p.year].filter(Boolean).join(' · '))}</p>` : ''}<p class="academic-description">${e(p.description)}</p>${renderResourceLinks(p.links)}</div></article>`
     })
     .join('')}</div>`
 }
@@ -168,7 +168,7 @@ export const academicHeadings = (en = false) => [
   { depth: 2, slug: 'open-source-projects', text: en ? 'Open-source Projects' : '开源项目' }
 ]
 export function renderInterests(items: any[] = []) {
-  return `<div class="interest-grid not-prose">${items.map((i) => `<div class="interest-card"><div class="interest-icon">${iconHTML(i.icon || 'cpu')}</div><div class="interest-text"><p class="interest-title">${e(i.title)}</p>${i.description ? `<p class="interest-description">${e(i.description)}</p>` : ''}</div></div>`).join('')}</div>`
+  return `<div class="interest-grid not-prose">${items.map((i) => `<div class="interest-card glass-card"><div class="interest-icon">${iconHTML(i.icon || 'cpu')}</div><div class="interest-text"><p class="interest-title">${e(i.title)}</p>${i.description ? `<p class="interest-description">${e(i.description)}</p>` : ''}</div></div>`).join('')}</div>`
 }
 export function renderAcademic(data: any, en = false) {
   const headings = academicHeadings(en),

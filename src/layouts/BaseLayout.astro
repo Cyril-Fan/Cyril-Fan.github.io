@@ -4,8 +4,6 @@ import config from '@/site-config'
 
 import { Footer, Header, ThemeProvider } from '@/components/basic'
 import type { SiteMeta } from '@/types'
-// Import the global.css file here so that it is included on
-// all pages through the use of the <BaseLayout /> component.
 import '@/assets/styles/app.css'
 
 interface Props {
@@ -28,44 +26,7 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
     <ThemeProvider />
   </head>
 
-  <body class='flex justify-center bg-background'>
-    <!-- <div
-      id='gradient-background'
-      class='pointer-events-none fixed h-screen w-screen blur-2xl transition-opacity duration-1000'
-    >
-      <div
-        class='absolute right-[25%] top-[-90%] h-full w-[75%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[25%] top-[-90%] h-full w-[75%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute right-[25%] top-[-85%] h-full w-[55%] rounded-full bg-gradient-to-b from-purple-300 via-blue-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[25%] top-[-85%] h-full w-[55%] rounded-full bg-gradient-to-b from-indigo-300 via-orange-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[-25%] top-[-75%] h-full w-[65%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-30 dark:opacity-20'
-      >
-      </div>
-      <div
-        class='absolute right-[-25%] top-[-75%] h-full w-[65%] rounded-full bg-gradient-to-b from-purple-300 via-blue-300 to-transparent opacity-30 dark:opacity-20'
-      >
-      </div>
-      <div
-        class='absolute left-[-30%] top-[-85%] h-full w-[85%] rounded-full bg-gradient-to-b from-indigo-300 via-orange-300 to-transparent opacity-60 dark:opacity-30'
-      >
-      </div>
-      <div
-        class='absolute right-[-30%] top-[-85%] h-full w-[85%] rounded-full bg-gradient-to-b from-orange-300 via-indigo-300 to-transparent opacity-60 dark:opacity-30'
-      >
-      </div>
-    </div> -->
+  <body class='glass-page flex justify-center'>
 
     {
       highlightColor && (

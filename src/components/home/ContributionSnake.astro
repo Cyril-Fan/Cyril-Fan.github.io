@@ -31,7 +31,7 @@ const updated = new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', {
     <a href={assets.source} target='_blank' rel='noopener noreferrer' class='text-xs text-muted-foreground underline-offset-4 hover:underline'>GitHub ↗</a>
   </div>
   <contribution-snake data-lang={en ? 'en' : 'zh'} data-source-commit={assets.sourceCommit} data-data-hash={assets.dataHash} data-updated={assets.fetchedAt} class='block min-w-0'>
-    <div id='contribution-animation' class='snake-frame'>
+    <div id='contribution-animation' class='snake-frame glass-card'>
       <div class='contribution-canvas' style={`aspect-ratio:${canvasWidth}/${height}`}>
         <svg class='contribution-surface' viewBox={`-16 -32 ${canvasWidth} ${height}`} width={canvasWidth} height={height} role='group' aria-label={description}>
           <g class='snake-animated' aria-hidden='true'>
@@ -69,7 +69,7 @@ const updated = new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', {
 </section>
 
 <style is:global>
-  .snake-frame { width:100%; min-width:0; overflow:hidden; border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.5rem; }
+  .snake-frame { width:100%; min-width:0; overflow:hidden; border-width:1px; border-radius:.85rem; padding:.5rem; }
   .contribution-canvas { position:relative; width:100%; }
   /* Both modes share this one viewport, including fractional pixel scaling on iOS. */
   .contribution-surface { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; }

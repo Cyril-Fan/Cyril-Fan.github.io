@@ -22,11 +22,11 @@ const title = en ? 'Confirm your account' : '确认账户操作'
     <SiteIcons />
     <ThemeProvider />
   </head>
-  <body class='bg-background text-foreground' data-pagefind-ignore='all'>
+  <body class='glass-page text-foreground' data-pagefind-ignore='all'>
     <main class='mx-auto max-w-xl px-5 py-12 sm:py-20'>
       <a href={en ? '/en' : '/'} class='text-sm underline underline-offset-4'>Cyril Fan</a>
       <h1 class='mb-4 mt-8 text-2xl font-medium'>{title}</h1>
-      <auth-confirm data-lang={lang} class='block rounded-xl border border-border p-5'>
+      <auth-confirm data-lang={lang} class='glass-card block rounded-xl border p-5'>
         <p data-intro class='text-sm leading-relaxed text-muted-foreground'>
           {en ? 'Only continue if you requested this email. Opening this page does not use the link; the button below confirms the action.' : '仅在这封邮件由你本人申请时继续。打开本页不会使用验证链接，点击下方按钮后才会确认操作。'}
         </p>

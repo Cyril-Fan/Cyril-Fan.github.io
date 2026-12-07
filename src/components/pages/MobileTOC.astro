@@ -13,7 +13,7 @@ const label = Astro.currentLocale === 'en' ? 'Table of contents' : '本页目录
 
 <mobile-toc class:list={['mobile-toc', { 'show-on-tablet': showOnTablet }]}>
   <details>
-    <summary aria-label={label} aria-controls='mobile-page-contents'>
+    <summary class='glass-overlay' aria-label={label} aria-controls='mobile-page-contents'>
       <svg class='toc-open-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'>
         <path d='M9 6h10M9 12h10M9 18h10M5 6h.1M5 12h.1M5 18h.1' />
       </svg>
@@ -21,7 +21,7 @@ const label = Astro.currentLocale === 'en' ? 'Table of contents' : '本页目录
         <path d='m6 6 12 12m0-12L6 18' />
       </svg>
     </summary>
-    <div id='mobile-page-contents' class='mobile-toc-panel'>
+    <div id='mobile-page-contents' class='mobile-toc-panel glass-overlay'>
       <TOC {headings} />
     </div>
   </details>
@@ -56,9 +56,8 @@ const label = Astro.currentLocale === 'en' ? 'Table of contents' : '本页目录
     place-items: center;
     inline-size: var(--toc-control-size);
     block-size: var(--toc-control-size);
-    border: 1px solid hsl(var(--border));
+    border-width: 1px;
     border-radius: 50%;
-    background: hsl(var(--muted));
     color: hsl(var(--muted-foreground));
     cursor: pointer;
     list-style: none;
@@ -81,10 +80,8 @@ const label = Astro.currentLocale === 'en' ? 'Table of contents' : '本页目录
     padding: .9rem;
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid hsl(var(--border));
+    border-width: 1px;
     border-radius: .75rem;
-    background: hsl(var(--background));
-    box-shadow: 0 8px 24px rgb(0 0 0 / .12);
     font-size: .85rem;
   }
 </style>

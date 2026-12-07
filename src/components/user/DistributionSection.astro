@@ -31,7 +31,7 @@ const platformIconSet: Record<string, { type: 'icon' | 'simple', name: string, c
         const iconConfig = platformIconSet[dist.platform.toLowerCase()] || platformIconSet.default
         
         return (
-          <div class='group relative overflow-hidden rounded-2xl border border-border bg-card transition-all hover:border-foreground/25 hover:shadow-lg'>
+          <div class='group relative overflow-hidden rounded-2xl glass-card border transition-all hover:border-foreground/25 hover:shadow-lg'>
             <a
               href={`https://${dist.url}`}
               class='block -py-2 pl-4 pr-4 w-full no-underline'
