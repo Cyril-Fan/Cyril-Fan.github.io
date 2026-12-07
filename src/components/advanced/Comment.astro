@@ -78,7 +78,7 @@ const ownerAvatar = profileAvatar(profile.avatar)
     <button type='button' data-more hidden>{en ? 'Load more comments and replies' : '加载更多留言与回复'}</button>
   </div>
   <noscript>{en ? 'JavaScript is needed to load comments. You can also contact me by email.' : '留言功能需要启用 JavaScript，也可通过邮箱联系我。'}</noscript>
-  <dialog class='glass-overlay' aria-labelledby='comment-confirm-title'><form method='dialog'>
+  <dialog aria-labelledby='comment-confirm-title'><form method='dialog'>
     <h3 id='comment-confirm-title'></h3><p data-confirm-description></p>
     <div class='comment-dialog-actions'><button value='cancel'>{en ? 'Cancel' : '取消'}</button><button value='confirm' data-confirm-button>{en ? 'Confirm' : '确认'}</button></div>
   </form></dialog>
@@ -236,7 +236,7 @@ const ownerAvatar = profileAvatar(profile.avatar)
     site-comments .comment-menu-choices { left:auto; right:0; max-width:100%; min-width:min(10rem,100%); }
     site-comments .comment-menu-choices button { white-space:normal; }
   }
-  site-comments dialog { width:min(90vw,28rem); padding:1.5rem; border-width:1px; border-radius:1.25rem; color:hsl(var(--foreground)); }
+  site-comments dialog { width:min(90vw,28rem); padding:1.5rem; border:1px solid hsl(var(--border)); border-radius:1rem; color:hsl(var(--foreground)); background:hsl(var(--background)); }
   @media (pointer:coarse) {
     site-comments button, site-comments summary { min-height:2.75rem; }
     site-comments :is([data-refresh],[data-more]) { position:relative; min-height:2.5rem; }
@@ -244,6 +244,6 @@ const ownerAvatar = profileAvatar(profile.avatar)
     site-comments .comment-item-actions button, site-comments .comment-menu summary, site-comments .comment-body-toggle { min-height:2.75rem; }
     site-comments .article-body .article-code-bar button { min-height:2.75rem; }
   }
-  site-comments dialog::backdrop { background:var(--glass-scrim); }
+  site-comments dialog::backdrop { background:rgb(0 0 0 / .45); }
   site-comments .comment-dialog-actions { justify-content:flex-end; margin-top:1.25rem; }
 </style>

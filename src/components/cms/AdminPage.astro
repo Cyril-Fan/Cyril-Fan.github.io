@@ -23,9 +23,9 @@ const sections=[['profile','首页与关于','Home & About'],['blog','博客','B
         <p data-message class='cms-message' role='status' aria-live='polite'></p>
         <div data-submission class='cms-submission' role='status' aria-live='polite'></div>
         <div class='cms-workspace'><aside class='cms-sidebar' hidden><div data-list class='cms-list'></div></aside><section data-editor class='cms-editor' aria-label={t('内容编辑区','Content editor')}></section></div>
-        <footer class='cms-publish-bar glass-overlay'><span data-save role='status'>{t('与 GitHub 一致','Matches GitHub')}</span><button type='button' data-review class='cms-primary' disabled>{t('检查并发布','Review & publish')}</button></footer>
+        <footer class='cms-publish-bar'><span data-save role='status'>{t('与 GitHub 一致','Matches GitHub')}</span><button type='button' data-review class='cms-primary' disabled>{t('检查并发布','Review & publish')}</button></footer>
       </div>
-      <dialog class='cms-dialog glass-overlay'><form method='dialog'><button class='cms-dialog-close' aria-label={t('关闭','Close')} value='close'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg></button></form><div data-dialog></div></dialog>
+      <dialog class='cms-dialog'><form method='dialog'><button class='cms-dialog-close' aria-label={t('关闭','Close')} value='close'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg></button></form><div data-dialog></div></dialog>
     </content-editor>
     <noscript>{t('内容编辑器需要启用 JavaScript。','The editor requires JavaScript.')}</noscript>
   </main>

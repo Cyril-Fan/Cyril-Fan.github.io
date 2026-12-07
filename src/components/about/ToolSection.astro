@@ -18,7 +18,7 @@ const { class: className, title, tools, ...props } = Astro.props
 
 <div
   class={cn(
-    'not-prose glass-card flex flex-col rounded-xl border py-3 px-3 gap-y-3 sm:gap-y-4',
+    'not-prose flex flex-col rounded-xl border border-border py-3 px-3 gap-y-3 sm:gap-y-4',
     className
   )}
   {...props}
@@ -36,7 +36,7 @@ const { class: className, title, tools, ...props } = Astro.props
           <div class='flex items-center gap-x-3 rounded-lg border border-transparent px-1.5 py-2 motion-safe:transition-colors group-hover:border-border group-hover:bg-muted group-active:border-border group-active:bg-muted group-focus-visible:border-border group-focus-visible:bg-muted'>
             <Svg
               src={tool.icon}
-              class='glass-control size-10 shrink-0 rounded-lg border fill-foreground p-2'
+              class='size-10 shrink-0 rounded-lg bg-primary-foreground fill-foreground p-2'
               aria-hidden='true'
             />
             <div class='z-20 flex min-w-0 flex-col'>

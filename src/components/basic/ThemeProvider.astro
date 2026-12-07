@@ -16,7 +16,7 @@
     document.documentElement.dataset.theme = theme
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', dark ? '#121317' : '#F3F4F6')
+      ?.setAttribute('content', dark ? '#0B0B10' : '#FCFCFD')
   }
   simpleSetTheme()
   document.addEventListener('astro:page-load', () => simpleSetTheme())
@@ -34,7 +34,7 @@
     const { message } = (e as CustomEvent).detail
     const toast = document.createElement('div')
     toast.className =
-      'animate fixed bottom-8 z-20 px-4 py-2 glass-overlay text-foreground rounded-xl border flex items-center gap-2'
+      'animate fixed bottom-8 z-20 px-4 py-2 bg-muted text-foreground rounded-lg border border-border shadow-lg flex items-center gap-2'
     toast.setAttribute('role', 'status')
     toast.setAttribute('aria-live', 'polite')
     toast.setAttribute('aria-atomic', 'true')

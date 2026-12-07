@@ -8,8 +8,6 @@
 
 桌面主页资料栏布局参考 [Roy Zhao](https://royzhao.cn/en/)。贡献动画同步自 [Cyril-Fan 的公开主页仓库](https://github.com/Cyril-Fan/Cyril-Fan)，由 [Platane/snk](https://github.com/Platane/snk)（MIT）生成，保留生成器来源说明；本站提供主题切换与静态显示控制。
 
-玻璃主题参考 [Liquid Glass UI 的布局和材质指南](https://liquidglass.onemorethink.dev/docs/layout)及其 [GitHub 源码](https://github.com/bilalgursen/liquid-glass)。本站使用原有 Astro 组件和 CSS，在浅色、深色及跟随系统模式中保持中性的页面背景。玻璃材质集中在 [glass.css](./src/assets/styles/glass.css)，导航、弹窗和移动目录使用背景模糊。浏览器不支持背景模糊或系统要求降低透明度时，浮层使用实色背景。
-
 网站原创内容版权归 Cyril Fan 所有。主题的 Apache-2.0 许可不用于授予文章、个人头像或第三方素材的转载权。页面中的 GitHub 等名称和标识归各自权利人所有。
 
 参考站：[axi404.top](https://axi404.top/)。本站与参考站独立运营。

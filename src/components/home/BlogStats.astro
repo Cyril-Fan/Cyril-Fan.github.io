@@ -10,7 +10,7 @@ interface BlogStatsProps {
 
 const { blogStartDate } = Astro.props as BlogStatsProps
 const startDate = blogStartDate
-const cardClass = 'home-card-feedback group flex flex-col items-center gap-2 rounded-lg glass-card border p-4'
+const cardClass = 'home-card-feedback group flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-4'
 
 const allPosts = await getBlogCollection()
 

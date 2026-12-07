@@ -6,7 +6,7 @@ const { as: Tag = 'a', class: className, title, href, style = 'button', ...props
 
 <Tag
   class={cn(
-    'group relative inline-flex items-center gap-x-2 glass-control rounded-xl border px-3 py-2 text-sm font-medium text-muted-foreground motion-safe:transition-all duration-200 hover:text-primary active:text-primary no-underline',
+    'group relative inline-flex items-center gap-x-2 rounded-lg bg-muted border border-border px-3 py-2 text-sm font-medium text-muted-foreground motion-safe:transition-all duration-200 hover:border-foreground/20 hover:bg-muted/80 hover:text-foreground active:border-foreground/20 active:bg-muted/80 active:text-foreground no-underline',
     !href && 'cursor-default',
     style === 'pill' && 'rounded-full px-4',
     className

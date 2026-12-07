@@ -24,7 +24,7 @@ const en = lang === 'en'
       ? 'Browser storage is unavailable. This sign-in lasts until this page is refreshed or closed.'
       : '浏览器存储不可用，本次登录仅在当前页面保留；刷新或关闭后需重新登录。'}
   </p>
-  <div data-guest hidden class='auth-guest-panel glass-card'>
+  <div data-guest hidden class='auth-guest-panel'>
     <div class='flex flex-wrap gap-2' aria-label={en ? 'Account actions' : '账户操作'}>
       <button type='button' data-mode='login' aria-pressed='true' class='auth-action'>{en ? 'Sign in' : '登录'}</button>
       <button type='button' data-mode='signup' aria-pressed='false' class='auth-action' hidden={context === 'admin'}>{en ? 'Create account' : '注册'}</button>
@@ -309,7 +309,7 @@ const en = lang === 'en'
   .auth-session-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
   .auth-session-row [data-account] { margin:.5rem 0; min-width:0; max-width:100%; overflow-wrap:anywhere; }
   .auth-session-row [data-signout] { min-height:2rem; padding:.25rem .5rem; border-color:transparent; color:hsl(var(--muted-foreground)); }
-  .auth-guest-panel { border-width:1px; border-radius:1rem; padding:1rem; margin:.5rem 0 1rem; }
+  .auth-guest-panel { border:1px solid hsl(var(--border)); border-radius:.75rem; padding:1rem; margin:.5rem 0 1rem; }
   [data-context='comments'] [data-auth-form] label { margin-block:.5rem .55rem; }
   [data-context='comments'] .auth-primary { margin-block-start:.5rem; }
   .auth-guest-panel .auth-privacy { margin:.65rem 0 0; }

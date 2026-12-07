@@ -10,7 +10,7 @@ const fields = [
 ]
 const template = 'Name: \nDesc: \nLink: https://\nAvatar: https://\nRSS: '
 ---
-<link-exchange class='not-prose exchange-panel glass-card' data-lang={en ? 'en' : 'zh'}>
+<link-exchange class='not-prose exchange-panel' data-lang={en ? 'en' : 'zh'}>
   <p>{en ? 'Select a field to copy it, or copy all the site information at once.' : '点击字段即可复制，也可以一次复制本站的全部信息。'}</p>
   <dl class='exchange-fields'>
     {fields.map(([label, value]) => <div class:list={{ 'exchange-avatar': label === 'Avatar' }}><dt>{label}</dt><dd><button type='button' data-copy={value} aria-label={en ? `Copy ${label}` : `复制 ${label}`}>{value}</button></dd></div>)}
@@ -63,7 +63,7 @@ const template = 'Name: \nDesc: \nLink: https://\nAvatar: https://\nRSS: '
   if (!customElements.get('link-exchange')) customElements.define('link-exchange', LinkExchange)
 </script>
 <style>
-  .exchange-panel { display:block; border-width:1px; border-radius:1rem; padding:1.25rem; font-size:.9rem; }
+  .exchange-panel { display:block; border:1px solid hsl(var(--border)); border-radius:1rem; padding:1.25rem; background:hsl(var(--muted)/.25); font-size:.9rem; }
   p { margin:0 0 1rem; color:hsl(var(--muted-foreground)); }
   .exchange-fields { display:grid; gap:.6rem; margin:1rem 0; }
   .exchange-fields>div { display:grid; grid-template-columns:3.5rem minmax(0,1fr); gap:.65rem; align-items:center; }

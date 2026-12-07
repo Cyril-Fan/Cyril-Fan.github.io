@@ -135,10 +135,11 @@
   margin: 0 0 1rem;
 }
 .academic-card {
-  border: 1px solid var(--glass-edge);
+  border: 1px solid hsl(var(--border));
   border-radius: 0.85rem;
   overflow: hidden;
   transition: border-color 0.2s;
+  background: hsl(var(--card));
 }
 .academic-card:hover {
   border-color: hsl(var(--foreground) / 0.25);
@@ -266,7 +267,7 @@
   align-items: center;
   gap: 0.6rem;
   padding: 1rem 0.75rem;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   min-height: 5.5rem;
 }

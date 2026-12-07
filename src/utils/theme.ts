@@ -55,7 +55,7 @@ export function setTheme(theme?: string, save = false): Theme | undefined {
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.dataset.theme = selectedTheme
   document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', dark ? '#121317' : '#F3F4F6')
+    ?.setAttribute('content', dark ? '#0B0B10' : '#FCFCFD')
 
   return selectedTheme
 }
