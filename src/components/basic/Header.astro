@@ -48,7 +48,7 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
 
 <header-component
   data-locale={english ? 'en' : 'zh'}
-  class='group sticky top-4 z-30 mb-12 flex items-center justify-between rounded-xl border border-transparent max-sm:py-1 sm:rounded-2xl [&.not-top]:border-border [&.not-top]:px-1.5 md:[&.not-top]:bg-background/60 md:[&.not-top]:backdrop-blur-md dark:md:[&.not-top]:bg-muted/60'
+  class='group sticky top-4 z-30 mb-12 flex items-center justify-between rounded-xl border border-transparent max-sm:py-1 sm:rounded-2xl [&.not-top]:border-border [&.not-top]:px-1.5'
 >
   <a
     class='header-brand z-30 min-w-0 text-xl font-semibold group-[.not-top]:ms-2 sm:group-[.not-top]:ms-3'
@@ -89,7 +89,7 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
                     <span>{menuTitles[item.link] || item.title}</span>
                   </button>
                   {/* Dropdown menu */}
-                  <div id='blog-categories' class='dropdown-menu md:absolute md:start-0 md:top-full md:z-10 md:w-48 md:rounded-xl md:border md:border-border md:bg-background/80 md:shadow-lg md:backdrop-blur-md dark:md:bg-muted/80'>
+                  <div id='blog-categories' class='dropdown-menu md:absolute md:start-0 md:z-10 md:w-48 md:rounded-xl md:border md:border-border md:shadow-lg'>
                     <div class='category-list md:py-1'>
                       {categories.map((category) => (
                         <>
@@ -322,18 +322,18 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
   }
  
 
-  /* The bar and its drawer are separate glass layers. Filtering the sticky
-     parent would stop the drawer from sampling the page behind it. */
+  /* Keep the blur on the bar's own layer so menus can sample the page behind them. */
+  header-component:is(.not-top, .expanded)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
   @media (max-width: 767.98px) {
     header-component { --nav-gutter: 1rem; }
-    header-component:is(.not-top, .expanded)::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      border-radius: inherit;
-      pointer-events: none;
-    }
     header-component.expanded:not(.not-top)::before {
       inset: -1rem calc(-1 * var(--nav-gutter) - 1px) -1px;
       border-radius: 0;
@@ -408,7 +408,27 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
   }
 
   @media (min-width: 768px) {
+    header-component { --nav-surface: var(--background); }
+    :global(.dark) header-component { --nav-surface: var(--muted); }
+    header-component.not-top::before,
     .dropdown-menu {
+      background-color: hsl(var(--nav-surface));
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      header-component.not-top::before { background-color: hsl(var(--nav-surface) / .6); }
+      .dropdown-menu { background-color: hsl(var(--nav-surface) / .88); }
+    }
+    .menu-item-with-dropdown { --dropdown-gap: .5rem; }
+    .menu-item-with-dropdown:hover::after {
+      content: '';
+      position: absolute;
+      inset: 100% 0 auto;
+      height: var(--dropdown-gap);
+    }
+    .dropdown-menu {
+      inset-block-start: calc(100% + var(--dropdown-gap));
       opacity: 0;
       visibility: hidden;
       translate: 0 -.375rem;
