@@ -36,8 +36,6 @@ export default defineConfig({
   // base: '/docs',
   trailingSlash: 'never',
   redirects: {
-    '/blog': '/blog/all',
-    '/en/blog': '/en/blog/all',
     '/blog/journal': '/blog/daily',
     '/blog/month-journal': '/blog/daily',
     '/en/blog/journal': '/en/blog/daily',
@@ -63,10 +61,6 @@ export default defineConfig({
   },
 
   integrations: [
-    // astro-axi will automatically add sitemap, mdx & tailwind
-    // sitemap(),
-    // mdx(),
-    // tailwind({ applyBaseStyles: false }),
     AstroAxiIntegration(config)
     // (await import('@playform/compress')).default({
     //   SVG: false,

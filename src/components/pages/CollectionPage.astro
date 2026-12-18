@@ -1,0 +1,40 @@
+---
+import type { CollectionEntry } from 'astro:content'
+interface Props {collection:CollectionEntry<'postCollections'>}
+import { getPostsForCollection } from '@/server'
+import PageLayout from '@/layouts/BaseLayout.astro'
+import ArticleBody from '@/components/cms/ArticleBody.astro'
+import { PostPreview, CollectionHeader } from '@/components/pages'
+
+const { collection } = Astro.props
+const posts = await getPostsForCollection(collection,Astro.currentLocale==='en')
+
+const isEn = Astro.currentLocale === 'en'
+const title = isEn && collection.data.title_en ? collection.data.title_en : collection.data.title
+const description =
+  isEn && collection.data.description_en ? collection.data.description_en : collection.data.description
+
+const meta = {
+  title,
+  description
+}
+---
+
+<PageLayout {meta}>
+  <main class='mt-6 lg:mt-10'>
+     <CollectionHeader {collection} />
+     {collection.body&&<div class='prose prose-neutral dark:prose-invert max-w-none mb-8'><ArticleBody source={collection.body} filePath={collection.filePath}/></div>}
+
+     <section aria-label={isEn?'Collection posts list':'合集文章列表'} class='animate'>
+        {posts.length > 0 ? (
+            <ul class='flex flex-col gap-y-4 text-start'>
+              {posts.map((post) => (
+                <PostPreview {post} detailed />
+              ))}
+            </ul>
+        ) : (
+            <p>{isEn?'No posts found in this collection.':'此合集暂无文章。'}</p>
+        )}
+     </section>
+  </main>
+</PageLayout>

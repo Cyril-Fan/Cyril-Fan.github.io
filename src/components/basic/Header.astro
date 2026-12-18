@@ -6,25 +6,13 @@ import { getRelativeLocaleUrl } from 'astro:i18n'
 const english = Astro.currentLocale === 'en'
 const brandTitle = config.header?.title || config.title
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/'
-const menuTitles: Record<string, string> = {
-  '/blog/all': english ? 'Blog' : '博客',
-  '/academic': english ? 'Academic' : '学术',
-  '/links': english ? 'Links' : '友链',
-  '/about': english ? 'About' : '关于'
-}
+const menuTitles: Record<string, string> = english ? {
+  '/blog/all':'Blog', '/academic':'Academic', '/links':'Links', '/about':'About'
+} : {}
 
-// Define category display names and filter allowed categories
-const categoryMap: Record<string, string> = {
-  'all': english ? 'All posts' : '全部文章',
-  'tech': english ? 'Technical' : '技术',
-  'daily': english ? 'Daily Life' : '日常',
-  'research': english ? 'Research' : '科研'
-}
-
-// Define custom order (Research first)
-const categoryOrder = ['all', 'research', 'tech', 'daily']
-
-// Filter and map categories with custom order
+import { categoryNames, blogSections } from '../../lib/blog-presentation'
+const categoryMap = categoryNames(english)
+const categoryOrder = ['all', ...blogSections]
 const categories = categoryOrder
   .map(cat => ({ slug: cat, name: categoryMap[cat] }))
 

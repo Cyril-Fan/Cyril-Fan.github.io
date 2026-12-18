@@ -1,13 +1,15 @@
 import type { CardListData, Config, IntegrationUserConfig, ThemeUserConfig } from './types'
 import profile from './data/profile.json'
 
+const brand = 'Cyril Fan'
+
 export const theme: ThemeUserConfig = {
   // === Basic configuration ===
   /** Title for your website. Will be used in metadata and as browser tab title. */
-  title: "Cyril Fan",
+  title: brand,
   /** Will be used in index page & copyright declaration */
-  author: 'Cyril Fan',
-  author_en: 'Cyril Fan',
+  author: brand,
+  author_en: brand,
   /** Description metadata for your website. Can be used in page metadata. */
   description: '范星宇的个人主页与博客。吉林大学软件工程本科生，关注深度学习、多模态大语言模型与 AI 智能体。',
   description_en: 'Cyril Fan — Software Engineering undergraduate at Jilin University, interested in deep learning, multimodal large language models, and AI agents.',
@@ -42,10 +44,10 @@ export const theme: ThemeUserConfig = {
 
   /** Configure the header of your site. */
   header: {
-    title: 'Cyril Fan',
+    title: brand,
     menu: [
       { title: '博客', link: '/blog/all' },
-      { title: '研究', link: '/academic' },
+      { title: '学术', link: '/academic' },
       { title: '友链', link: '/links' },
       { title: '关于', link: '/about' }
     ]
@@ -95,17 +97,6 @@ export const theme: ThemeUserConfig = {
 }
 
 export const integ: IntegrationUserConfig = {
-  links: {
-    logbook: [
-    ],
-    // Yourself link info
-    applyTip: [
-      { name: 'Name', val: theme.title },
-      { name: 'Desc', val: theme.description || 'Null' },
-      { name: 'Link', val: `https://${theme.personal?.domains?.main || 'example.com'}` },
-      { name: 'Avatar', val: `https://${theme.personal?.domains?.main || 'example.com'}/avatar/avatar.png` }
-    ]
-  },
   // Enable page search function
   pagefind: true,
   // Add a random quote to the footer (default on homepage footer)

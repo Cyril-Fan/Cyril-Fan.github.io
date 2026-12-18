@@ -1,12 +1,13 @@
 ---
 import { profile } from '../../lib/cms-content'
+import { photoSizes, srcset } from '../../lib/profile-images'
 import { contentImage } from '../../lib/content-image'
 
 const en = Astro.currentLocale === 'en'
 ---
 
 {profile.photo&&<figure class='about-photo not-prose'>
-  <img src={contentImage(profile.photo)} alt={profile[en ? 'en' : 'zh'].photoAlt} loading='eager' decoding='async' />
+  <img src={contentImage(profile.photo)} srcset={srcset(photoSizes)} sizes='(max-width: 736px) calc(100vw - 2rem), 704px' alt={profile[en ? 'en' : 'zh'].photoAlt} loading='eager' decoding='async' />
 </figure>}
 
 <style>

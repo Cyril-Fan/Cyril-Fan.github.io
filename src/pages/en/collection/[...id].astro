@@ -1,10 +1,6 @@
 ---
+import CollectionPage from '@/components/pages/CollectionPage.astro'
 import { getCollection } from 'astro:content'
-import { getPostsForCollection } from '@/server'
-import PageLayout from '@/layouts/BaseLayout.astro'
-import ArticleBody from '@/components/cms/ArticleBody.astro'
-import { PostPreview, CollectionHeader } from '@/components/pages'
-
 export const prerender = true
 
 export async function getStaticPaths() {
@@ -14,34 +10,5 @@ export async function getStaticPaths() {
     props: { collection }
   }))
 }
-
-const { collection } = Astro.props
-const posts = await getPostsForCollection(collection, true)
-
-const title = collection.data.title_en || collection.data.title
-const description = collection.data.description_en || collection.data.description
-
-const meta = {
-  title,
-  description
-}
 ---
-
-<PageLayout {meta}>
-  <main class='mt-6 lg:mt-10'>
-     <CollectionHeader {collection} />
-     {collection.body&&<div class='prose prose-neutral dark:prose-invert max-w-none mb-8'><ArticleBody source={collection.body} filePath={collection.filePath}/></div>}
-
-     <section aria-label='Collection posts list' class='animate'>
-        {posts.length > 0 ? (
-            <ul class='flex flex-col gap-y-4 text-start'>
-              {posts.map((post) => (
-                <PostPreview {post} detailed />
-              ))}
-            </ul>
-        ) : (
-            <p>No posts found in this collection.</p>
-        )}
-     </section>
-  </main>
-</PageLayout>
+<CollectionPage {...Astro.props} />

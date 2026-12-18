@@ -1,0 +1,135 @@
+---
+import { tagUrl } from '../../lib/blog-presentation'
+import type { Page } from 'astro'
+import type { CollectionEntry } from 'astro:content'
+
+import { Paginator, PostPreview, CollectionPreview } from '@/components/pages'
+import { getPostCollections } from '@/server'
+import { Button, Icon } from '@/components/user'
+import PageLayout from '@/layouts/BaseLayout.astro'
+
+const en = Astro.currentLocale === 'en'
+
+interface Props {
+  page: Page<CollectionEntry<'blog'>|CollectionEntry<'blogEn'>>
+  uniqueTags: string[]
+  collectionsCount: number
+  category: string
+  prevCategory: string
+  nextCategory: string
+  categoryMap: Record<string, string>
+}
+
+const { page, uniqueTags, collectionsCount, category, prevCategory, nextCategory, categoryMap: categoryMapProp } = Astro.props
+
+const prefix = en?'/en':''
+const categoryDisplayName = categoryMapProp[category] || category
+const postCollections = await getPostCollections()
+
+const meta = {
+  description: en?`Posts in category: ${categoryDisplayName}`:`浏览“${categoryDisplayName}”分类下的文章`,
+  title: `${categoryDisplayName} - ${en?'Blog':'博客'}`
+}
+---
+
+<PageLayout {meta}>
+  <main class='mt-6 lg:mt-10'>
+    <div id='content-header' class='animate'>
+      <div class='category-nav-wrapper mb-6 mt-6 sm:mt-10'>
+        <h1 class='inline-block text-3xl font-medium'>{categoryDisplayName}</h1>
+        <div class='category-nav-arrows ml-3 inline-flex gap-1 align-middle'>
+          <a
+            href={`${prefix}/blog/${prevCategory}`}
+            class='flex h-8 w-8 items-center justify-center transition-colors hover:text-primary'
+            title={`${en?'Previous: ':'上一个分类：'}${categoryMapProp[prevCategory] || prevCategory}`}
+            aria-label={`${en?'Go to ':'前往'}${categoryMapProp[prevCategory] || prevCategory}${en?'':'分类'}`}
+          >
+            <Icon name='up' class='size-5' />
+          </a>
+          <a
+            href={`${prefix}/blog/${nextCategory}`}
+            class='flex h-8 w-8 items-center justify-center transition-colors hover:text-primary'
+            title={`${en?'Next: ':'下一个分类：'}${categoryMapProp[nextCategory] || nextCategory}`}
+            aria-label={`${en?'Go to ':'前往'}${categoryMapProp[nextCategory] || nextCategory}${en?'':'分类'}`}
+          >
+            <Icon name='chevron-down' class='size-5' />
+          </a>
+        </div>
+      </div>
+    </div>
+    {
+      page.data.length === 0 ? (
+        <section id='content' class='animate rounded-xl border border-border bg-card px-6 py-10 text-center'>
+          <h2 class='text-xl font-medium'>{en?'No posts yet':'暂无文章'}</h2>
+          <p class='mt-3 text-muted-foreground'>{en?'Research notes, technical articles and everyday reflections will appear here.':'后续将在这里分享科研、技术与日常记录。'}</p>
+          <a class='mt-6 inline-block text-sm hover:text-primary' href={prefix+'/archives'}>{en?'Browse the archives':'查看文章归档'} →</a>
+        </section>
+      ) : (
+        <div class='grid gap-y-16 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] sm:gap-x-8'>
+          <section aria-label={en?'Blog post list':'文章列表'} class='animate' id='content'>
+            {/* header */}
+            <div class='mb-3 flex flex-col justify-between text-sm sm:mb-5 sm:flex-row'>
+              <span class='text-muted-foreground'>
+                {en ? `Page ${page.currentPage} · Showing ${page.data.length} of ${collectionsCount} posts` : `第 ${page.currentPage} 页 · 本页 ${page.data.length} 篇，共 ${collectionsCount} 篇文章`}
+              </span>
+              <a aria-label={en?'Browse archives':'按年份浏览全部文章'} href={prefix+'/archives'} data-astro-prefetch>
+                {en?'View posts by year':'按年份浏览全部文章'} →
+              </a>
+            </div>
+            {/* posts */}
+            <ul class='flex flex-col gap-y-4 text-start'>
+              {page.data.map((post) => (
+                <PostPreview {post} detailed />
+              ))}
+            </ul>
+            <Paginator currentPage={page.currentPage} lastPage={page.lastPage} url={page.url} />
+          </section>
+
+          {/* sidebar */}
+          {(!!uniqueTags.length || !!postCollections.length) && (
+            <aside class='animate' id='sidebar'>
+              {!!postCollections.length && (
+                <div class='mb-8'>
+                  <h2 class='mb-4 flex items-center text-lg font-semibold'>
+                    <Icon name='package' class='me-2' />
+                    {en?'Collections':'文章合集'}
+                  </h2>
+                  <ul class='flex flex-col gap-2'>
+                    {postCollections.slice(0, 5).map((collection) => (
+                      <CollectionPreview {collection} minimal />
+                    ))}
+                  </ul>
+                  <span class='mt-4 block sm:text-end'>
+                      <a aria-label={en?'All collections':'查看全部文章合集'} href={prefix+'/collection'} data-astro-prefetch>
+                      {en?'View all':'查看全部'} →
+                      </a>
+                  </span>
+                </div>
+              )}
+              {!!uniqueTags.length && (
+                <div>
+                  <h2 class='mb-4 flex items-center text-lg font-semibold'>
+                    <Icon name='tag-2' class='me-2' />
+                    {en?'Tags':'标签'}
+                  </h2>
+                  <ul class='text-bgColor flex flex-wrap gap-2'>
+                    {uniqueTags.map((tag) => (
+                      <li>
+                        <Button title={tag} href={tagUrl(tag,en)} style='pill' />
+                      </li>
+                    ))}
+                  </ul>
+                  <span class='mt-4 block sm:text-end'>
+                    <a aria-label={en?'All tags':'查看全部文章标签'} href={prefix+'/tags'} data-astro-prefetch>
+                      {en?'View all':'查看全部'} →
+                    </a>
+                  </span>
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+      )
+    }
+  </main>
+</PageLayout>

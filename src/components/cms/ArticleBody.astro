@@ -8,6 +8,6 @@ const rendered=html??(await renderArticleDocument(source,Astro.currentLocale==='
 ---
 <div class='article-body' data-article-body set:html={resolveArticleImages(rendered,filePath)} />
 <script>
-  import { enhanceArticle } from '../../lib/content-render'
+  import { enhanceArticle } from '../../lib/article-interactions'
   document.querySelectorAll<HTMLElement>('[data-article-body]').forEach(root=>void enhanceArticle(root))
 </script>

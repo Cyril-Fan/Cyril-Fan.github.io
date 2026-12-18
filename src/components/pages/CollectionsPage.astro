@@ -1,0 +1,41 @@
+---
+import { getPostCollections } from '@/server'
+import PageLayout from '@/layouts/BaseLayout.astro'
+import { Button } from '@/components/user'
+import { CollectionPreview } from '@/components/pages'
+
+const en = Astro.currentLocale === 'en'
+const collections = await getPostCollections()
+
+const meta = {
+  title: en?'All Collections':'文章合集',
+  description: en?'View all post collections':'浏览按主题整理的系列文章'
+}
+---
+
+<PageLayout {meta}>
+  <Button title={en?'Back':'返回首页'} href={en?'/en':'/'} style='back' />
+
+  <main class='mt-6 lg:mt-10'>
+    <div id='content-header' class='animate'>
+        <h1 class='text-3xl font-bold mb-6'>{en?'Collections':'文章合集'}</h1>
+        <p class='text-muted-foreground mb-10 text-lg'>
+            {en?'Curated sets of posts on specific topics or themes.':'按主题整理相关内容，便于连续阅读。'}
+        </p>
+    </div>
+
+    <section id='content' class='animate'>
+        {collections.length > 0 ? (
+            <div class='grid gap-6 sm:grid-cols-2 lg:grid-cols-3'>
+                {collections.map((collection) => (
+                    <CollectionPreview {collection} />
+                ))}
+            </div>
+        ) : (
+            <div class='py-12 text-center text-muted-foreground'>
+                <p>{en?'No collections yet. Related articles will be grouped here as the blog grows.':'暂无文章合集。后续会在这里整理相关主题的系列文章。'}</p>
+            </div>
+        )}
+    </section>
+  </main>
+</PageLayout>

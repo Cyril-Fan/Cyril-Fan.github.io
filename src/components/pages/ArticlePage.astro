@@ -1,0 +1,18 @@
+---
+import { render, type CollectionEntry } from 'astro:content'
+
+import ArticleBody from '@/components/cms/ArticleBody.astro'
+import PostLayout from '@/layouts/BlogPost.astro'
+
+type Props = {
+  post: CollectionEntry<'blog'|'blogEn'>
+  posts: CollectionEntry<'blog'>[] | CollectionEntry<'blogEn'>[]
+}
+
+const { post, posts } = Astro.props
+const { headings, remarkPluginFrontmatter } = await render(post)
+---
+
+<PostLayout {post} {posts} {headings} {remarkPluginFrontmatter}>
+  <ArticleBody html={Astro.currentLocale==='en'&&post.collection==='blog'?undefined:post.rendered?.html} source={post.body} filePath={post.filePath} />
+</PostLayout>

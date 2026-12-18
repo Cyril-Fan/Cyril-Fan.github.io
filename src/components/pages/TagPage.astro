@@ -1,0 +1,41 @@
+---
+import type { Page } from 'astro'
+import type { CollectionEntry } from 'astro:content'
+
+import { Paginator, PostPreview } from '@/components/pages'
+import { Button } from '@/components/user'
+import PageLayout from '@/layouts/BaseLayout.astro'
+
+const en = Astro.currentLocale === 'en'
+
+interface Props {
+  tag: string
+  page: Page<CollectionEntry<'blog'>|CollectionEntry<'blogEn'>>
+}
+
+const { page,tag } = Astro.props
+
+const meta = {
+  description: en?`Posts tagged ${tag}`:`浏览带有“${tag}”标签的全部文章`,
+  title: en?`Tag: ${tag}`:`标签：${tag}`
+}
+---
+
+<PageLayout {meta}>
+  <Button title={en?'Back':'返回首页'} href={en?'/en':'/'} style='back' />
+  <main class='mt-6 lg:mt-10'>
+    <div id='content-header' class='animate'>
+      <h1 class='mb-6 flex items-end gap-x-2 text-3xl font-medium'>
+        {en?'Tags:':'标签：'}
+        <span class='text-2xl'>#{tag}</span>
+      </h1>
+    </div>
+
+    <section id='content' class='animate' aria-label={en?'Blog post list':'文章列表'}>
+      <ul class='flex flex-col gap-y-3 text-start'>
+        {page.data.map((post) => <PostPreview as='h2' {post} detailed />)}
+      </ul>
+      <Paginator currentPage={page.currentPage} lastPage={page.lastPage} url={page.url} />
+    </section>
+  </main>
+</PageLayout>
