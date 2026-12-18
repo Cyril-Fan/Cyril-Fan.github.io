@@ -1,6 +1,6 @@
 import { REPOSITORY, decodeBase64, encodeBase64, fileReferences, pathKind, type Change } from '../../supabase/functions/_shared/git-content'
 export type LocalFile = Change & { baseText: string | null; revision: number; title?: string; mediaOwners?:string[]; autoRemovedFor?:string; autoRemovedBy?:string }
-export type Submission = { requestId:string; baseHead:string; changes:Change[]; revisions:Record<string,number>; commitSha?:string; state:string; files?:{path:string;sha:string|null}[] }
+export type Submission = { requestId:string; baseHead:string; changes:Change[]; revisions:Record<string,number>; commitSha?:string; state:string; runUrl?:string; files?:{path:string;sha:string|null}[] }
 export type Workspace = { id:string; owner:string; repository:string; updated:string; files:LocalFile[]; submission?:Submission }
 
 export const mediaUseLock=(owner:string)=>'cyril-editor-media:'+REPOSITORY+':'+owner
@@ -38,7 +38,29 @@ export function discardLocalFile(space:Workspace,path:string,remote:Change[],exi
     (f.autoRemovedBy===path||candidates.some(c=>c.path===f.autoRemovedFor))&&references([...effective.values()],f.path)&&!pending.some(c=>c.path===f.path)).map(f=>f.path))
   return {files:kept.filter(f=>!removed.has(f.path)&&!restored.has(f.path)),removed:[...removed],restored:[...restored]}
 }
-type Sealed = { id:string; owner:string; repository:string; updated:string; iv:string; data:string }
+// A pending request and its file can refer to the same immutable image.
+export function splitCopy(value:Workspace){
+  const images:string[]=[]
+  const strip=<T extends Change>(f:T)=>{
+    if(!f.content||f.encoding!=='base64')return f
+    let i=images.indexOf(f.content)
+    if(i<0)i=images.push(f.content)-1
+    return {...f,content:'@'+i}
+  }
+  const workspace={...value,files:value.files.map(strip)}
+  if(value.submission)workspace.submission={...value.submission,changes:value.submission.changes.map(strip)}
+  return {workspace,images}
+}
+export function joinCopy(workspace:Workspace,images:string[]){
+  for(const file of [...workspace.files,...workspace.submission?.changes||[]]){
+    if(file.encoding!=='base64'||file.content===null)continue
+    const bytes=images[Number(file.content.slice(1))]
+    if(!file.content.startsWith('@')||typeof bytes!=='string'||!bytes)throw new Error('Missing image in backup')
+    file.content=bytes
+  }
+  return workspace
+}
+type Sealed = { media?:string[]; id:string; owner:string; repository:string; updated:string; iv:string; data:string }
 const DATABASE='cyril-content-local-v2'
 // Keys are supplied only after a fresh server-side owner check and are never persisted.
 export class LocalContentStore {
@@ -56,28 +78,75 @@ export class LocalContentStore {
   }
   private operation<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore)=>IDBRequest<T>){
     return new Promise<T>((resolve,reject)=>{
-      const tx=this.db.transaction('workspaces',mode),request=run(tx.objectStore('workspaces'));let result:T
-      request.onsuccess=()=>{result=request.result};tx.oncomplete=()=>resolve(result)
+      const tx=this.db.transaction('workspaces',mode),request=run(tx.objectStore('workspaces'))
+      tx.oncomplete=()=>resolve(request.result)
       tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Local save aborted'))
     })
   }
+  private cache=new Map<string,string>()
+  private async seal(id:string,text:string){
+    const iv=crypto.getRandomValues(new Uint8Array(12))
+    const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(id+this.owner+REPOSITORY)},this.key,new TextEncoder().encode(text))
+    return {id,iv:encodeBase64(iv),data:encodeBase64(new Uint8Array(data))}
+  }
+  private async decrypt(r:Sealed){
+    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64(r.iv),additionalData:new TextEncoder().encode(r.id+this.owner+REPOSITORY)},this.key,decodeBase64(r.data))
+    return new TextDecoder().decode(bytes)
+  }
   async save(value:Workspace){
     if(value.owner!==this.owner||value.repository!==REPOSITORY)throw new Error('Local account mismatch')
-    const iv=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(JSON.stringify(value))
-    const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(value.id+this.owner+REPOSITORY)},this.key,plain))
-    await this.operation('readwrite',s=>s.put({id:value.id,owner:this.owner,repository:REPOSITORY,updated:value.updated,iv:encodeBase64(iv),data:encodeBase64(data)} satisfies Sealed))
+    const {workspace,images}=splitCopy(value),media:string[]=[],fresh:Pick<Sealed,'id'|'iv'|'data'>[]=[]
+    for(const content of images){
+      let key=this.cache.get(content)
+      if(!key?.startsWith(value.id+':media:')){
+        key=value.id+':media:'+crypto.randomUUID()
+        fresh.push(await this.seal(key,content))
+      }
+      media.push(key)
+    }
+    const sealed=await this.seal(value.id,JSON.stringify(media.length?{workspace,media}:value))
+    // No version bump or mass migration. Write manifest and image changes atomically.
+    await this.operation('readwrite',s=>{
+      const current=s.get(value.id)
+      current.onsuccess=()=>{
+        const old=current.result as Sealed|undefined
+        if(old&&(old.owner!==this.owner||old.repository!==REPOSITORY)){s.transaction.abort();return}
+        for(const id of old?.media||[])if(id.startsWith(value.id+':media:')&&!media.includes(id))s.delete(id)
+        for(const image of fresh)s.put(image)
+        s.put({...sealed,owner:this.owner,repository:REPOSITORY,updated:value.updated,media} satisfies Sealed)
+      }
+      return current
+    })
+    this.cache=new Map(images.map((content,i)=>[content,media[i]]))
   }
   async list(){
     const records=await this.operation('readonly',s=>s.getAll()) as Sealed[],result:Workspace[]=[]
     for(const r of records.filter(r=>r.owner===this.owner&&r.repository===REPOSITORY)){
       try{
-        const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64(r.iv),additionalData:new TextEncoder().encode(r.id+this.owner+REPOSITORY)},this.key,decodeBase64(r.data))
-        result.push(JSON.parse(new TextDecoder().decode(bytes)))
+        const data=JSON.parse(await this.decrypt(r))
+        if(!data.media){result.push(data);continue} // Original v2 copy
+        const images=await Promise.all(data.media.map((id:string)=>this.decrypt(records.find(item=>item.id===id)!)))
+        result.push(joinCopy(data.workspace,images))
       }catch{throw new Error('A local copy could not be decrypted. Do not clear browser data; restore from your export or ask the maintainer to restore the previous server recovery key.')}
     }
     return result.sort((a,b)=>b.updated.localeCompare(a.updated))
   }
-  async remove(id:string){const entry=await this.operation('readonly',s=>s.get(id)) as Sealed|undefined;if(entry&&(entry.owner!==this.owner||entry.repository!==REPOSITORY))throw new Error('Local account mismatch');await this.operation('readwrite',s=>s.delete(id))}
+  async remove(id:string){
+    let mismatch=false
+    await this.operation('readwrite',s=>{
+      const current=s.get(id)
+      current.onsuccess=()=>{
+        const entry=current.result as Sealed|undefined
+        if(!entry)return
+        if(entry.owner!==this.owner||entry.repository!==REPOSITORY){mismatch=true;return}
+        for(const key of entry.media||[])if(key.startsWith(id+':media:'))s.delete(key)
+        s.delete(id)
+      }
+      return current
+    })
+    if(mismatch)throw new Error('Local account mismatch')
+    this.cache.clear()
+  }
   /** Compare encrypted records inside the delete transaction; a concurrent save always wins. */
   async removeIfUnchanged(expected:Workspace){
     const record=await this.operation('readonly',s=>s.get(expected.id)) as Sealed|undefined

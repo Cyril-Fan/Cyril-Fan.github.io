@@ -43,7 +43,7 @@ async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',
  w.require=name=>{
    if(name==='./comment-auth')return {getCommentClient:()=>client,COMMENT_AUTH_EVENT:'auth-change'}
    if(name==='./article-markdown')return markdown
-   if(name==='./content-render')return {enhanceArticle:async()=>{}}
+   if(name==='./article-interactions')return {enhanceArticle:async()=>{}}
    if(name==='./content-local')return {...localModule.exports,LocalContentStore:MemoryStore,markCommitted}
    if(name==='./content-fields')return fields
    if(name==='./profile-education')return education
@@ -539,4 +539,27 @@ test('image reference dialog separates every path and distinguishes unpublished 
  const rows=ui.root.querySelectorAll('.cms-reference-list li');assert.equal(rows.length,2)
  assert.equal(rows[0].querySelector('code').textContent,git.PROFILE)
  assert.match(rows[0].textContent,/已在本地移除引用/);assert.equal(rows[1].querySelector('code').textContent,'src/example.ts')
+})
+
+test('hidden posts and their images require an explicit selection',async t=>{
+ const ui=await setup(t),path='src/content/blogs/tech/private/index.md',image='public/media/private.webp'
+ ui.root.edit(path,git.writeArticle(git.newArticle(),{draft:true},'![test](/media/private.webp)'))
+ ui.root.edit(image,'YWJj','base64')
+ ui.fill('zh.intro','Selected public profile')
+ await ui.click('检查并发布')
+ const rows=[...ui.root.querySelectorAll('.cms-review-row')],input=p=>rows.find(r=>r.textContent.includes(p)).querySelector('input')
+ assert.equal(input(path).checked,false);assert.equal(input(image).checked,false)
+ input(path).click();assert.equal(input(image).checked,true);input(path).click()
+ await ui.click('提交所选修改')
+ assert.deepEqual(ui.calls.find(c=>c.action==='publish').changes.map(c=>c.path),[git.PROFILE])
+})
+
+test('opening the profile does not download other sections and a refresh reuses unchanged blobs',async t=>{
+ const ui=await setup(t)
+ const reads=()=>ui.calls.filter(c=>c.action==='read').flatMap(c=>c.paths)
+ assert.deepEqual(reads(),[git.PROFILE])
+ await ui.click('刷新')
+ assert.deepEqual(reads(),[git.PROFILE])
+ await ui.open('学术与项目')
+ assert.deepEqual(reads(),[git.PROFILE,git.ACADEMIC])
 })

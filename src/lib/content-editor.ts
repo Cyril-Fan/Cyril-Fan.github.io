@@ -1,9 +1,9 @@
 import { COMMENT_AUTH_EVENT, getCommentClient } from './comment-auth'
 import { articleMarkdown } from './article-markdown'
-import { sortPosts } from './blog-presentation'
-import { enhanceArticle } from './content-render'
+import { sortPosts, categoryNames } from './blog-presentation'
+import { enhanceArticle } from './article-interactions'
 import { encodeCMSImage } from './cms-image'
-import { LocalContentStore, markCommitted, discardLocalFile, reconcileCompletedCopies, workspaceLock, mediaUseLock, imageUsedInCopies, type Workspace, type LocalFile } from './content-local'
+import { splitCopy, joinCopy, LocalContentStore, markCommitted, discardLocalFile, reconcileCompletedCopies, workspaceLock, mediaUseLock, imageUsedInCopies, type Workspace, type LocalFile } from './content-local'
 import { educationFields } from './profile-education'
 import { REPOSITORY, PROFILE, ACADEMIC, LINKS, CONTENT_CATEGORIES, contentCategory, fileReferences, pathKind, publicImage, imageRepositoryPath, replaceImageReferences, readArticle, writeArticle, newArticle, encodeBase64, decodeBase64, gitBlobHash, type Entry } from '../../supabase/functions/_shared/git-content'
 import { jsonFields, friendFields, articleFields, collectionFields, type Field } from './content-fields'
@@ -20,6 +20,7 @@ export class ContentEditor extends HTMLElement{
   private store?:LocalContentStore
   private space?:Workspace
   private entries:Entry[]=[]
+  private referenceCache=new Map<string,string[]>()
   private remote=new Map<string,Remote>()
   private current=''
   private view='profile'
@@ -78,7 +79,7 @@ export class ContentEditor extends HTMLElement{
     this.epoch++;this.owner='';this.store?.close();this.store=undefined;this.space=undefined
     this.dialogCancel?.();this.q<HTMLDialogElement>('dialog').close();this.q('[data-dialog]').replaceChildren()
     this.q('[data-shell]').hidden=true;this.q('[data-gate]').hidden=false;this.q('[data-list]').replaceChildren();this.q('[data-editor]').replaceChildren();this.q('[data-submission]').replaceChildren()
-    this.remote.clear();this.entries=[];this.current='';this.busy=false;this.notice('')
+    this.referenceCache.clear();this.remote.clear();this.entries=[];this.current='';this.busy=false;this.notice('')
     for(const u of this.blobUrls.values())URL.revokeObjectURL(u);this.blobUrls.clear()
     clearTimeout(this.previewTimer);clearTimeout(this.statusTimer);this.previewGeneration++
   }
@@ -107,7 +108,7 @@ export class ContentEditor extends HTMLElement{
       this.holdWorkspace()
       try{this.store=await LocalContentStore.open(this.owner,snapshot.localKey)}catch{this.notice(this.t('浏览器无法暂存修改。请保留此页面，并及时导出本地副本。','Local storage unavailable. Keep this page open and export your edits.'),true)}
       this.q('[data-gate]').hidden=true;this.q('[data-shell]').hidden=false
-      await this.loadTextFiles();await this.selectView(this.view)
+      await this.selectView(this.view)
       await this.cleanCompletedCopies()
     }catch(e){if(epoch!==this.epoch)return;this.clear();this.q('[data-gate]').textContent=this.t('仅站长可使用。请确认登录和网络后刷新。','Owner access only. Check your session and connection, then reload.');this.notice((e as Error).message,true)}
   }
@@ -140,13 +141,35 @@ export class ContentEditor extends HTMLElement{
       else if(copies.length)this.notice(this.t('发现之前的本地副本。点击“恢复本地副本”选择恢复；不会自动覆盖 GitHub。','Local copies found. Choose Restore local copy; GitHub is unchanged.'))
     }catch(error){if(this.epoch===epoch)this.notice(this.t('暂时无法检查旧副本，所有本地内容均已保留。','Old copies could not be checked; all local content is preserved.'),true)}finally{this.cleanupRunning=false}
   }
-  private async loadTextFiles(){
-    const paths=this.entries.filter(e=>e.kind!=='media').map(e=>e.path)
-    for(let i=0;i<paths.length;i+=40){const r=await this.call('read',{paths:paths.slice(i,i+40)});for(const f of r.files)this.remote.set(f.path,f);this.head=r.head}
+  private async loadTextFiles(entries=this.entries){
+    const missing=entries.filter(e=>e.kind!=='media'&&this.remote.get(e.path)?.sha!==e.sha)
+    for(let i=0;i<missing.length;i+=40){
+      const batch=missing.slice(i,i+40)
+      const result=await this.call('read',{paths:batch.map(e=>e.path)})
+      if(result.files.some((f:Remote,j:number)=>f.sha!==batch[j].sha||this.entries.find(e=>e.path===f.path)?.sha!==f.sha))
+        throw new Error(this.t('文件有更新，请重新读取 GitHub。','Files changed. Reload GitHub.'))
+      for(const f of result.files)this.remote.set(f.path,f)
+    }
+  }
+  // Cache the expensive reference scan only for the exact Git revision.
+  // The publishing service independently checks deletions against the new tree.
+  private async references(path:string){
+    const cached=this.referenceCache.get(path)
+    if(cached){
+      const snapshot=await this.call('list')
+      if(snapshot.head===this.head)return {references:cached}
+    }
+    const result=await this.call('references',{path})
+    if(result.head===this.head)this.referenceCache.set(path,result.references)
+    return result
   }
   private async refresh(){
-    if(!this.owner)return
-    const snapshot=await this.call('list');this.entries=snapshot.entries;this.head=snapshot.head;this.remote.clear();await this.loadTextFiles()
+    if(!this.owner||!await this.persist())return
+    const snapshot=await this.call('list')
+    this.entries=snapshot.entries;this.head=snapshot.head;this.referenceCache.clear()
+    for(const [path,f] of this.remote)if(!this.entries.some(e=>e.path===path&&e.sha===f.sha))this.remote.delete(path)
+    if(this.view==='blog')await this.loadTextFiles()
+    if(this.view==='media')await this.loadTextFiles(this.entries.filter(e=>e.path===PROFILE||e.path===LINKS))
     this.renderList();if(this.view==='media')await this.mediaLibrary();else if(this.current)await this.open(this.current);this.notice(this.t('已重新读取 GitHub；本地修改仍保留。','GitHub refreshed. Local edits are preserved.'))
   }
   private file(path=this.current):LocalFile|Remote|undefined{return this.space?.files.find(f=>f.path===path)||this.remote.get(path)}
@@ -163,17 +186,18 @@ export class ContentEditor extends HTMLElement{
   }
   private async persist(){
     if(!this.space)return
-    const snapshot=clone(this.space),epoch=this.epoch,store=this.store
+    const snapshot={...this.space,files:this.space.files.map(f=>({...f,...(f.mediaOwners?{mediaOwners:f.mediaOwners.slice()}:{} )}))},epoch=this.epoch,store=this.store
+    if(this.space.submission)snapshot.submission={...this.space.submission}
     if(!store){this.q('[data-save]').textContent=this.t('未能暂存，请导出副本','Not saved locally — export a copy');return false}
     this.q('[data-save]').textContent=this.t('正在本地暂存…','Saving locally…')
     this.saving=this.saving.catch(()=>{}).then(()=>!snapshot.files.length&&(!snapshot.submission||snapshot.submission.state==='live')?store.remove(snapshot.id):store.save(snapshot))
-    try{await this.saving;if(epoch===this.epoch){this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()}return true}catch{if(epoch===this.epoch){this.q('[data-save]').textContent=this.t('本地暂存失败','Local save failed');this.notice(this.t('浏览器存储已满或不可用；请导出修改，不要关闭页面。','Storage unavailable or full. Export your edits before closing.'),true)}return false}
+    try{const pending=this.saving;await pending;if(epoch===this.epoch&&this.saving===pending){this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()}return true}catch{if(epoch===this.epoch){this.q('[data-save]').textContent=this.t('本地暂存失败','Local save failed');this.notice(this.t('浏览器存储已满或不可用；请导出修改，不要关闭页面。','Storage unavailable or full. Export your edits before closing.'),true)}return false}
   }
   private updateStatus(){
     const count=this.space?.files.length||0
     this.q('[data-review]').textContent=this.t('检查并发布','Review & publish')+(count?' ('+count+')':'')
     this.q<HTMLButtonElement>('[data-review]').disabled=!count||this.busy
-    if(!count)this.q('[data-save]').textContent=this.t('与 GitHub 一致','Matches GitHub')
+    if(!count)this.q('[data-save]').textContent=this.space?.submission?'':this.t('与 GitHub 一致','Matches GitHub')
   }
   private label(path:string){
     if(path===LINKS)return this.t('友链','Friends')
@@ -183,10 +207,16 @@ export class ContentEditor extends HTMLElement{
     if(pathKind(path)!=='media'&&f?.content)try{return readArticle(f.content).data.title+' · '+(path.includes('index-en')?'EN':'ZH')}catch{}
     return path.split('/').pop()!
   }
-  private categoryLabel(category:string){return ({research:this.t('科研','Research'),tech:this.t('技术','Technical'),daily:this.t('日常','Daily Life')} as Record<string,string>)[category]||category}
+  private categoryLabel(category:string){return categoryNames(this.en)[category]||category}
   private async selectView(view:string,category=''){
-    this.inlinePreviewDispose?.()
     const generation=++this.sectionGeneration
+    try{
+      if(view==='blog'&&category)await this.loadTextFiles(this.entries.filter(e=>e.kind==='post'||e.kind==='collection'))
+      if(view==='media')await this.loadTextFiles(this.entries.filter(e=>e.path===PROFILE||e.path===LINKS))
+      if(['profile','friend','academic'].includes(view))await this.loadTextFiles(this.entries.filter(e=>e.kind===view))
+    }catch(error){this.notice((error as Error).message,true);return}
+    if(generation!==this.sectionGeneration)return
+    this.inlinePreviewDispose?.()
     this.view=view;this.category=category;this.current='';this.q<HTMLInputElement>('[data-search]').value=''
     this.renderList()
     if(view==='profile'||view==='academic'||view==='friend'){await this.open(view==='profile'?PROFILE:view==='academic'?ACADEMIC:LINKS);return}
@@ -236,7 +266,7 @@ export class ContentEditor extends HTMLElement{
     const target=this.q('[data-editor]');target.replaceChildren()
     const header=el('div','','cms-editor-head');header.append(el('h2',this.label(path)),el('code',path,'cms-path'));target.append(header)
     const actions=el('div','','cms-actions')
-    actions.append(this.btn(this.t('放弃本地修改','Discard local edits'),()=>this.discard(path)),this.btn(this.t('重新读取 GitHub','Reload from GitHub'),()=>this.refresh()),this.btn(this.t('编辑原文件','Edit source'),()=>this.sourceEditor(path)))
+    actions.append(this.btn(this.t('放弃本地修改','Discard local edits'),()=>this.discard(path)),this.btn(this.t('编辑原文件','Edit source'),()=>this.sourceEditor(path)))
     if(['post','collection'].includes(kind))actions.append(this.btn(this.t('全屏文章预览','Full article preview'),()=>this.fullPreview(path)))
     if(path!==PROFILE&&path!==ACADEMIC&&path!==LINKS)actions.append(this.btn(this.t('删除文件','Delete file'),()=>this.stageDelete(path),'cms-danger'))
     else actions.append(this.btn(this.t('清空内容…','Clear content…'),()=>this.clearFixed(path)))
@@ -255,6 +285,7 @@ export class ContentEditor extends HTMLElement{
   private async discard(path:string){
     if(this.busy||this.space?.submission?.changes.some(c=>c.path===path)){this.notice(this.t('此文件仍在提交请求中，请先完成或结束本次请求，再放弃修改。','This file belongs to a pending submission. Finish or end that request before discarding.'),true);return}
     if(!await this.confirm(this.t('放弃本地修改？','Discard local edits?'),[path,this.t('同时自动清理仅供此内容使用、且已无引用的新图片。其他内容、其他窗口副本和 GitHub 已有图片均保留。','Also removes new images used only by this content that have no remaining references. Other content, other tabs and existing GitHub images are preserved.')]))return
+    if(this.entries.some(e=>e.path===path&&e.kind!=='media'))await this.loadTextFiles(this.entries.filter(e=>e.path===path))
     const space=this.space!,epoch=this.epoch,file=space.files.find(f=>f.path===path),revision=file?.revision
     let copies:Workspace[]|null=null
     try{await this.saving;if(this.store)copies=await this.store.list()}catch{ /* Keep images if another copy cannot be inspected. */ }
@@ -276,7 +307,7 @@ export class ContentEditor extends HTMLElement{
   }
   private async stageDelete(path:string){
     let refs:string[]=[]
-    if(pathKind(path)==='media'){this.notice(this.t('正在检查图片引用…','Checking image references…'));refs=(await this.call('references',{path})).references}
+    if(pathKind(path)==='media'){this.notice(this.t('正在检查图片引用…','Checking image references…'));refs=(await this.references(path)).references}
     const yes=await this.confirm(this.t('删除确认','Confirm deletion'),[this.label(path),path,...refs.map(r=>this.t('引用：','Reference: ')+r),this.t('先加入本地删除清单。发布后删除 GitHub 当前文件；恢复依靠 Git 历史，原评论不删除。','Staged locally first. Publishing deletes the current GitHub file. Restore through Git history; comments remain.')])
     if(!yes){this.notice('');return}
     this.edit(path,null,pathKind(path)==='media'?'base64':'utf-8');await this.open(path)
@@ -461,7 +492,30 @@ export class ContentEditor extends HTMLElement{
     setMode(window.innerWidth<768?'edit':'split')
     area.addEventListener('input',()=>{change(area.value);clearTimeout(this.previewTimer);this.previewTimer=window.setTimeout(render,180)})
     if(articlePath){preview.className='cms-md-preview cms-article-preview';preview.setAttribute('aria-label',this.t('文章整体预览','Full article preview'));this.inlinePreviewDispose=this.mountArticlePreview(preview,articlePath,true)}
-    panes.append(area,preview);wrap.append(tools,tabs,panes,examples);render();return wrap
+    // Only the gap is draggable. Single-pane and mobile layouts ignore it.
+    const divider=el('div','','cms-divider')
+    divider.tabIndex=0
+    divider.setAttribute('role','separator');divider.setAttribute('aria-orientation','vertical')
+    divider.setAttribute('aria-label',this.t('调整编辑区宽度','Resize editing pane'))
+    let ratio=50
+    const resize=(value:number)=>{
+      ratio=Math.round(Math.max(30,Math.min(70,value)))
+      panes.style.setProperty('--split',ratio+'%')
+      divider.setAttribute('aria-valuenow',String(ratio))
+    }
+    divider.setAttribute('aria-valuemin','30');divider.setAttribute('aria-valuemax','70')
+    divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
+    divider.onpointermove=e=>{
+      if(!divider.hasPointerCapture(e.pointerId))return
+      const bounds=panes.getBoundingClientRect()
+      resize(100*(e.clientX-bounds.left)/bounds.width)
+    }
+    divider.ondblclick=()=>resize(50)
+    divider.onkeydown=e=>{
+      if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(ratio+(e.key==='ArrowRight'?5:-5))}
+    }
+    resize(50)
+    panes.append(area,divider,preview);wrap.append(tools,tabs,panes,examples);render();return wrap
   }
   private sourceEditor(path:string){
     const body=this.dialog(this.t('原文件编辑器','Source editor')),area=el('textarea');area.className='cms-source';area.value=this.file(path)!.content||'';area.setAttribute('aria-label',path)
@@ -535,7 +589,8 @@ export class ContentEditor extends HTMLElement{
     const allowed=new Set<string>()
     for(const [path]of candidates){
       if(protection.active||imageUsedInCopies(path,space,protection.copies)||referenced(path))continue
-      const result=await this.call('references',{path})
+      const result=await this.references(path)
+      await this.loadTextFiles(this.entries.filter(e=>result.references.includes(e.path)))
       if(!valid())throw new Error(this.t('检查期间内容发生变化，请再次检查发布。修改已保留。','Content changed during review. Review again; edits are preserved.'))
       if(result.references.some((p:string)=>!pathKind(p)||pathKind(p)==='media'||fileReferences(this.file(p)?.content??this.remote.get(p)?.content??'',path,p)))continue
       allowed.add(path)
@@ -557,13 +612,49 @@ export class ContentEditor extends HTMLElement{
     if(this.busy||!this.space?.files.length)return
     if(this.space.submission&&!['live','build-failed','committed'].includes(this.space.submission.state)){this.notice(this.t('上一提交的结果还未确定，请先重试同一提交。','Resolve the pending submission with Retry before creating another.'),true);return}
     await this.prepareAvatarChanges()
-    const body=this.dialog(this.t('检查要发布的文件','Review selected files')),selected=new Set(this.space.files.map(f=>f.path))
-    body.append(el('p',this.t('只写入勾选的文件；新图片与正文一起提交。删除直接影响 GitHub 当前版本，可从 Git 历史恢复。','Only checked files will be written. Include new referenced images. Deletions affect the current GitHub version and can be restored from Git history.')))
-    for(const f of this.space.files){
-      const label=el('label','','cms-review-row'),check=el('input');check.type='checkbox';check.checked=true;check.onchange=()=>check.checked?selected.add(f.path):selected.delete(f.path)
-      label.append(check,el('span',(f.content===null?this.t('删除','Delete'):f.baseSha?this.t('修改','Modify'):this.t('新增','Add'))+' · '+f.path));body.append(label)
-      if(f.encoding!=='base64'){const diff=el('details');diff.append(el('summary',this.t('查看原文件 / 本地差异','Compare GitHub / local')),this.diff(f.baseText||'',f.content||''));body.append(diff)}
+    const body=this.dialog(this.t('检查要发布的文件','Review selected files')),selected=new Set<string>()
+    const files=this.space.files,docs=files.filter(f=>f.encoding!=='base64')
+    const inputs=new Map<string,HTMLInputElement>()
+    const owners=(image:LocalFile)=>docs.filter(f=>image.autoRemovedBy===f.path||
+      (image.content&&f.content&&fileReferences(f.content,image.path,f.path)))
+    const hidden=(f:LocalFile)=>{
+      if(pathKind(f.path)!=='post'||!f.content)return false
+      try{return readArticle(f.content).data.draft===true}catch{return true}
     }
+    const syncImages=()=>{
+      for(const image of files.filter(f=>f.encoding==='base64')){
+        const related=owners(image),input=inputs.get(image.path)!
+        if(!related.length)continue
+        input.checked=related.some(f=>selected.has(f.path))
+        input.disabled=!!image.content&&input.checked
+        if(input.checked)selected.add(image.path);else selected.delete(image.path)
+      }
+    }
+    body.append(el('p',this.t('勾选的文件会提交到公开仓库。隐藏文章的源码和图片也会公开。','Selected files go to a public repository, including the source and images of hidden posts.')))
+    const row=(f:LocalFile,group:HTMLElement)=>{
+      const label=el('label','','cms-review-row'),check=el('input')
+      check.type='checkbox';inputs.set(f.path,check)
+      check.checked=!hidden(f)&&!(f.encoding==='base64'&&f.mediaOwners?.length)
+      if(check.checked)selected.add(f.path)
+      check.onchange=()=>{
+        if(check.checked)selected.add(f.path);else selected.delete(f.path)
+        if(f.encoding!=='base64')syncImages()
+      }
+      const name=el('span',(f.content===null?this.t('删除','Delete'):f.baseSha?this.t('修改','Modify'):this.t('新增','Add'))+' · '+this.label(f.path))
+      if(hidden(f))name.append(el('strong',this.t(' · 网站隐藏',' · Hidden on site')))
+      name.append(el('small',f.path))
+      label.append(check,name);group.append(label)
+      if(f.encoding!=='base64'){
+        const diff=el('details');diff.append(el('summary',this.t('查看差异','Compare changes')),this.diff(f.baseText||'',f.content||''));group.append(diff)
+      }
+    }
+    for(const doc of docs){
+      const group=el('section','','cms-review-group');row(doc,group)
+      for(const f of files)if(f.encoding==='base64'&&owners(f).length===1&&owners(f)[0]===doc)row(f,group)
+      body.append(group)
+    }
+    for(const f of files)if(!inputs.has(f.path))row(f,body)
+    syncImages()
     body.append(this.btn(this.t('提交所选修改','Submit selected changes'),async()=>{
       const changes=this.space!.files.filter(f=>selected.has(f.path));if(!changes.length)return
       for(const file of changes)if(file.content===null&&file.autoRemovedBy&&!selected.has(file.autoRemovedBy))throw new Error(this.t('旧头像删除必须与个人资料一起提交。','Submit the profile together with its old avatar removal.'))
@@ -574,7 +665,17 @@ export class ContentEditor extends HTMLElement{
     },'cms-primary'))
   }
   private diff(before:string,after:string){
-    const box=el('div','','cms-diff');for(const [title,text]of [[this.t('GitHub 原文件','GitHub original'),before],[this.t('本地内容','Local content'),after]]){const col=el('section');col.append(el('h3',title),el('pre',text));box.append(col)}return box
+    const box=el('div','','cms-diff'),left=before.split('\n'),right=after.split('\n')
+    let start=0,end=0
+    while(start<Math.min(left.length,right.length)&&left[start]===right[start])start++
+    while(end<Math.min(left.length,right.length)-start&&left.at(-end-1)===right.at(-end-1))end++
+    for(const [title,lines] of [[this.t('GitHub 原文件','GitHub original'),left],[this.t('本地内容','Local content'),right]] as const){
+      const col=el('section'),slice=lines.slice(start,lines.length-end)
+      col.append(el('h3',title),el('pre',slice.join('\n')||'—'))
+      if(start||end){const all=el('details');all.append(el('summary',this.t('完整文件','Full file')),el('pre',lines.join('\n')));col.append(all)}
+      box.append(col)
+    }
+    return box
   }
   private async submit(){
     const space=this.space,epoch=this.epoch
@@ -603,6 +704,7 @@ export class ContentEditor extends HTMLElement{
     try{
       const result=await this.call('publish',{requestId:sub.requestId,baseHead:sub.baseHead,changes:sub.changes})
       if(result.state==='unchanged'){this.space.files=markCommitted(this.space.files,sub,result.files);this.space.submission=undefined;await this.persist();this.renderList();this.notice(this.t('所选文件与 GitHub 一致，无需提交。','Selected files already match GitHub.'));return}
+      this.referenceCache.clear();this.head=result.commitSha
       sub.commitSha=result.commitSha;sub.files=result.files;sub.state='committed'
       this.space.files=markCommitted(this.space.files,sub,result.files)
       for(const c of sub.changes)if(c.content===null&&c.encoding==='base64'){
@@ -641,13 +743,13 @@ export class ContentEditor extends HTMLElement{
       if(!await this.confirm(this.t('结束本次提交请求？','End this submission request?'),[this.t('先重新读取 GitHub，保留所有本地修改。若先前提交其实成功了，下一次发布会提示版本冲突，不会覆盖。','Reload GitHub and keep every local edit. If the previous request committed, the next publish detects a conflict instead of overwriting.')]))return
       await this.refresh();this.space!.submission=undefined;await this.persist();this.renderSubmission()
     }))
-    if(sub.state==='build-failed'){const a=el('a',this.t('打开构建并重试','Open build / rerun'));a.href='https://github.com/'+REPOSITORY+'/actions';a.target='_blank';a.rel='noopener';box.append(a)}
+    if(sub.state==='build-failed'){const a=el('a',this.t('打开构建并重试','Open build / rerun'));a.href=sub.runUrl?.startsWith('https://github.com/'+REPOSITORY+'/actions/runs/')?sub.runUrl:'https://github.com/'+REPOSITORY+'/actions';a.target='_blank';a.rel='noopener';box.append(a)}
   }
   private async checkStatus(){
     const sub=this.space?.submission;if(!sub?.commitSha||sub.state==='live'||this.statusChecking===sub)return
     this.statusChecking=sub
     clearTimeout(this.statusTimer)
-    try{const r=await this.call('status',{requestId:sub.requestId,commitSha:sub.commitSha});if(this.space?.submission!==sub)return;sub.state=r.state;await this.persist();this.renderSubmission()
+    try{const r=await this.call('status',{requestId:sub.requestId,commitSha:sub.commitSha});if(this.space?.submission!==sub)return;sub.state=r.state;sub.runUrl=r.deploy?.url;await this.persist();this.renderSubmission()
       if(r.state==='live'){this.notice(this.t('已确认正式网站上线。之后的新修改仍保留在本地。','Confirmed live on the website. Newer edits remain local.'));await this.cleanCompletedCopies()}
     }catch(e){if(this.space?.submission===sub)this.notice(this.t('暂时无法确认上线，保留当前任务；联网或返回此页后继续检查。','Deployment could not be confirmed. Task kept; checks resume online or on return.'),true)}
     finally{if(this.statusChecking===sub)this.statusChecking=undefined;if(this.space?.submission===sub&&sub.state==='committed')this.statusTimer=window.setTimeout(()=>{if(!document.hidden)void this.checkStatus()},30000)}
@@ -695,14 +797,18 @@ export class ContentEditor extends HTMLElement{
     for(const [key,previous]of this.blobUrls)if(key.startsWith('export-')){URL.revokeObjectURL(previous);this.blobUrls.delete(key)}
     this.blobUrls.set('export-current',url)
     const body=this.dialog(this.t('导出本地副本','Export local copy')),a=el('a',this.t('下载完整副本','Download complete copy'),'cms-download');a.href=url;a.download=name
+    if(blob.size>1024*1024){body.append(el('p',this.t('完整备份包含私人内容和图片，请妥善保管。','The backup contains private text and images. Keep it safe.')),a);return}
     const area=el('textarea');area.readOnly=true;area.value=text;area.className='cms-source';area.setAttribute('aria-label',this.t('备份内容','Backup content'))
     body.append(el('p',this.t('包含未公开内容，请妥善保存。也可复制下面的完整文本保存为 JSON。','Contains unpublished content. Keep it private. You can also copy the complete JSON below.')),a,area,this.btn(this.t('复制完整备份','Copy full backup'),async()=>{await navigator.clipboard.writeText(text);this.notice(this.t('已复制备份。','Backup copied.'))}))
   }
-  private exportLocal(){if(this.space)this.download('cyril-local-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:2,repository:REPOSITORY,workspace:this.space},null,2))}
+  private exportLocal(){if(this.space)this.download('cyril-local-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:3,repository:REPOSITORY,...splitCopy(this.space)}))}
   private async importLocal(file:File){
     try{
-      if(file.size>40*1024*1024)throw new Error('Import exceeds 40 MB')
       const data=JSON.parse(await file.text())
+      if(data.version===3&&data.repository===REPOSITORY){
+        data.workspace=joinCopy(data.workspace,data.images)
+        data.version=2
+      }
       if(data.version!==2||data.repository!==REPOSITORY||!Array.isArray(data.workspace?.files))throw new Error(this.t('不是此编辑器的本地副本。旧 CMS 备份请通过迁移工具转换。','Not a local editor export. Convert legacy CMS backups with the migration tool.'))
       if(!await this.confirm(this.t('导入本地副本？','Import local copy?'),data.workspace.files.map((f:LocalFile)=>f.path)))return
       for(const f of data.workspace.files)if(!pathKind(f.path)||!Number.isInteger(f.revision))throw new Error('Invalid imported file')
@@ -766,13 +872,21 @@ export class ContentEditor extends HTMLElement{
     for(const [key,url]of this.blobUrls){if(!key.startsWith('export-')){URL.revokeObjectURL(url);this.blobUrls.delete(key)}}
   }
   private async cleanLocalImages(){
+    await this.loadTextFiles()
     const files=this.space?.files||[]
     const candidates=files.filter(f=>f.encoding==='base64'&&!f.baseSha&&f.content&&!this.space?.submission?.changes.some(c=>c.path===f.path))
     const textPaths=[...new Set([...this.entries.filter(e=>e.kind!=='media').map(e=>e.path),...files.filter(f=>f.encoding!=='base64').map(f=>f.path)])]
     const unused=candidates.filter(image=>!textPaths.some(p=>fileReferences(this.file(p)?.content||'',image.path,p)))
     if(!unused.length){this.notice(this.t('没有未引用的本地图片。','No unreferenced local images.'));return}
     if(!await this.confirm(this.t('清理未引用的本地图片？','Remove unused local images?'),unused.map(f=>f.path)))return
-    const paths=new Set(unused.map(f=>f.path));this.space!.files=files.filter(f=>!paths.has(f.path));this.releaseUnusedImageUrls();await this.persist();this.renderList();await this.mediaLibrary()
+    const protection=await this.mediaProtection()
+    if(protection.active||!protection.copies){this.notice(this.t('其他窗口可能正在编辑，已保留图片。','Another window may be editing. Images kept.'));return}
+    const space=this.space!
+    for(const image of unused){
+      const result=discardLocalFile(space,image.path,[],new Set(this.entries.map(e=>e.path)),protection.copies)
+      if(!result.blocked)space.files=result.files
+    }
+    this.releaseUnusedImageUrls();await this.persist();this.renderList();await this.mediaLibrary()
   }
   private async imagePicker(use:(path:string)=>unknown,avatar=false){
     const body=this.dialog(this.t('选择图片','Choose image')),select=(path:string)=>{use(path);this.q<HTMLDialogElement>('dialog').close()}
@@ -823,14 +937,24 @@ export class ContentEditor extends HTMLElement{
     return path.split('/').pop()!
   }
   private async showImageReferences(path:string){
-    const result=await this.call('references',{path}),body=this.dialog(this.t('图片引用','Image references'))
+    const result=await this.references(path),body=this.dialog(this.t('图片引用','Image references'))
     const original=new Set<string>(result.references)
     const paths=new Set([...original,...this.space!.files.filter(f=>f.content&&f.encoding!=='base64'&&fileReferences(f.content,path,f.path)).map(f=>f.path)])
     body.append(el('h3',this.imageLabel(path)),el('code',path,'cms-path'))
     if(!paths.size){body.append(el('p',this.t('当前 GitHub 内容与本窗口修改均未引用此图片。删除前仍会检查其他本地副本。','No references in GitHub content or this window. Other local copies are checked before deletion.'),'cms-hint'));return}
     body.append(el('p',this.t(`${paths.size} 个内容文件：`,`${paths.size} content files:`),'cms-hint'))
-    const list=el('ul','','cms-reference-list')
-    for(const ref of [...paths].sort()){
+    let list=el('ul','','cms-reference-list')
+    const group=(path:string)=>pathKind(path)||'site'
+    const groups:Record<string,string>={post:this.t('博客','Blog'),collection:this.t('合集','Collections'),profile:this.t('首页与关于','Home & About'),academic:this.t('学术与项目','Academic & projects'),friend:this.t('友链','Friends'),site:this.t('站点文件','Site files')}
+    const showGroups=new Set([...paths].map(group)).size>1
+    let previous=''
+    for(const ref of [...paths].sort((a,b)=>group(a).localeCompare(group(b))||a.localeCompare(b))){
+      if(showGroups&&previous!==group(ref)){
+        if(previous)body.append(list)
+        body.append(el('h4',groups[group(ref)]||group(ref),'cms-reference-heading'))
+        list=el('ul','','cms-reference-list')
+      }
+      previous=group(ref)
       const local=this.space!.files.find(f=>f.path===ref),used=local&&local.content&&fileReferences(local.content,path,ref)
       const item=el('li'),heading=el('strong',pathKind(ref)?this.label(ref):this.t('站点文件','Site file'))
       item.append(heading,el('code',ref,'cms-path'),el('small',local?(used?this.t('本地修改仍在使用','Used by local edits'):this.t('已在本地移除引用，GitHub 尚未发布','Removed locally; still referenced on GitHub')):this.t('GitHub 正在使用','Used on GitHub'),'cms-muted'));list.append(item)
@@ -838,7 +962,9 @@ export class ContentEditor extends HTMLElement{
     body.append(list)
   }
   private async replaceImage(path:string){
-    const result=await this.call('references',{path}),body=this.dialog(this.t('替换图片与引用','Replace image and references')),selected=new Set<string>()
+    const result=await this.references(path)
+    await this.loadTextFiles(this.entries.filter(e=>result.references.includes(e.path)))
+    const body=this.dialog(this.t('替换图片与引用','Replace image and references')),selected=new Set<string>()
     body.append(el('p',this.t('勾选要更新的内容文件。程序中的固定引用不能在后台改动，原图会保留。','Select content references to update. Hard-coded application references stay unchanged and keep the original image.')))
     for(const ref of result.references){
       const label=el('label','','cms-review-row'),check=el('input');check.type='checkbox';check.disabled=!pathKind(ref)||pathKind(ref)==='media';check.checked=!check.disabled;if(check.checked)selected.add(ref)

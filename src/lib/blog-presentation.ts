@@ -30,3 +30,8 @@ export function readingTime(body: string, en = false) {
   const n = Math.max(1, Math.ceil((body.match(/[\u3400-\u9fff]|\b\w+\b/g) || []).length / 220))
   return en ? n + ' min read' : n + ' 分钟阅读'
 }
+
+export const blogSections = ['research','tech','daily'] as const
+export function categoryNames(en:boolean):Record<string,string> {
+  return {all:en?'All posts':'全部文章',research:en?'Research':'科研',tech:en?'Technical':'技术',daily:en?'Daily Life':'日常'}
+}

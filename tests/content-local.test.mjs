@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 await mkdir('work',{recursive:true});const path='work/local-test-'+randomUUID()+'.mjs'
 await build({entryPoints:['src/lib/content-local.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
-const {LocalContentStore,markCommitted,discardLocalFile,reconcileCompletedCopies,workspaceLock}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
+const {splitCopy,joinCopy,LocalContentStore,markCommitted,discardLocalFile,reconcileCompletedCopies,workspaceLock}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
 const repository='Cyril-Fan/Cyril-Fan.github.io',secret=Buffer.alloc(32,7).toString('base64')
 function indexedDBFixture(){
  const rows=new Map()
@@ -103,3 +103,25 @@ test('account or workspace changes while checking cancel cleanup',async()=>{
  assert.equal(await reconcileCompletedCopies(store,async()=>{valid=false;return {state:'live'}},'current',locks(),()=>valid),0);assert.equal((await store.list()).length,1)
 })
 
+
+test('image rows survive text saves without rewriting bytes and are collected atomically',async()=>{
+ const fake=indexedDBFixture();globalThis.indexedDB=fake
+ const a=await LocalContentStore.open('owner',secret),copy=workspace()
+ copy.files.push(localImage());await a.save(copy)
+ const image=[...fake.rows.values()].find(r=>r.id.includes(':media:'))
+ assert.ok(image);copy.files[0].content='New text';await a.save(copy)
+ assert.equal(fake.rows.get(image.id).data,image.data)
+ assert.deepEqual((await a.list())[0],copy)
+ copy.files.pop();await a.save(copy)
+ assert.equal(fake.rows.size,1);assert.deepEqual((await a.list())[0],copy)
+})
+
+test('backup: a pending submission shares image bytes, incomplete imports fail',()=>{
+ const value=workspace(),image=localImage()
+ value.files.push(image);value.submission={changes:[image],state:'failed'}
+ const encoded=JSON.stringify(splitCopy(value))
+ const {workspace:copy,images}=JSON.parse(encoded)
+ assert.equal(images.length,1)
+ assert.deepEqual(joinCopy(copy,images),value)
+ assert.throws(()=>joinCopy(JSON.parse(encoded).workspace,[]),/Missing image/)
+})
