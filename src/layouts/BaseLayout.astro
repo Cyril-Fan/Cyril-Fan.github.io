@@ -447,6 +447,7 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
 
     <script>
       document.addEventListener('DOMContentLoaded', () => {
+        if (document.querySelector('content-editor')) return
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
         function createParticle(
           x: number,

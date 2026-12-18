@@ -13,7 +13,7 @@ const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.Comm
 const localModule={exports:{}}
 Function('module','exports','require',ts.transpileModule(await readFile('src/lib/content-local.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(localModule,localModule.exports,()=>git)
 const profile=await readFile('src/data/profile.json','utf8'),academic=await readFile('src/data/academic.json','utf8'),friends=await readFile('public/links.json','utf8')
-const markup='<content-editor><p data-message></p><p data-gate></p><div data-shell hidden><nav>'+[['profile','首页与关于'],['blog','博客'],['academic','学术与项目'],['friend','友链'],['media','图片']].map(([k,n])=>'<button data-kind="'+k+'">'+n+'</button>').join('')+'</nav><div data-category-tools hidden><button data-back-blog>博客目录</button><span data-category-name></span><button data-create>新建文章</button><button data-create-collection>新建合集</button></div><button data-refresh>刷新</button><button data-review>发布</button><button data-recover>恢复本地副本</button><button data-export>导出</button><button data-import-trigger>从文件恢复</button><input data-import type=file><div data-search-box><button data-search-toggle>查找内容</button><input data-search><button data-search-clear>清空查找</button></div><div class="cms-workspace"><aside class="cms-sidebar"><div data-list></div></aside><div data-editor></div></div><div data-submission></div><p data-save></p></div><dialog><form method=dialog><button>关闭</button></form><div data-dialog></div></dialog></content-editor>'
+const markup='<content-editor><p data-message></p><p data-gate></p><div data-shell hidden><nav>'+[['profile','首页与关于'],['blog','博客'],['academic','学术与项目'],['friend','友链'],['media','图片']].map(([k,n])=>'<button data-kind="'+k+'">'+n+'</button>').join('')+'</nav><div data-category-tools hidden><button data-back-blog>博客目录</button><span data-category-name></span><button data-create>新建文章</button><button data-create-collection>新建合集</button></div><button data-refresh>刷新</button><button data-review>发布</button><button data-recover>恢复本地副本</button><button data-export>导出</button><button data-import-trigger>从文件恢复</button><input data-import type=file><div class="cms-utilities"><details><summary>备份与恢复</summary></details><div data-search-box><button data-search-toggle>查找内容</button><input data-search><button data-search-clear>清空查找</button></div></div><div class="cms-workspace"><aside class="cms-sidebar"><div data-list></div></aside><div data-editor></div></div><div data-submission></div><p data-save></p></div><dialog><form method=dialog><button>关闭</button></form><div data-dialog></div></dialog></content-editor>'
 
 const tick=async()=>{for(let i=0;i<15;i++)await Promise.resolve();await new Promise(setImmediate)}
 async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',saveHook=async()=>{}}={}){
@@ -58,6 +58,45 @@ async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',
  const open=async kind=>{await click(kind);await tick()}
  return {w,root,files,calls,saved,click,find,fill,open,override:fn=>override=fn,role:value=>{role=value;w.dispatchEvent(new w.Event('auth-change'))}}
 }
+test('editor search stays put at the backup summary and closes explicitly even with focus',async t=>{
+ const {w,root,open}=await setup(t)
+ await open('图片')
+ const box=root.querySelector('[data-search-box]'),tools=box.parentElement,backup=tools.querySelector('details')
+ const toggle=box.querySelector('[data-search-toggle]'),input=box.querySelector('input'),clear=box.querySelector('[data-search-clear]')
+ const enter=pointerType=>box.dispatchEvent(Object.assign(new w.Event('pointerenter'),{pointerType}))
+ const expanded=value=>{
+   assert.equal(box.dataset.open,String(value))
+   assert.equal(toggle.getAttribute('aria-expanded'),String(value))
+ }
+ enter('mouse');expanded(true)
+ box.dispatchEvent(new w.Event('pointerleave'));expanded(true)
+ tools.dispatchEvent(new w.Event('pointerleave'));expanded(false)
+ enter('touch');expanded(false)
+ toggle.click();assert.equal(w.document.activeElement,input)
+ const summary=backup.querySelector('summary')
+ summary.focus();expanded(true);summary.click();assert.ok(backup.open)
+ tools.dispatchEvent(new w.Event('pointerleave'));expanded(true)
+ summary.click();assert.ok(!backup.open)
+ clear.focus();clear.click();expanded(false);assert.equal(w.document.activeElement,toggle)
+ toggle.click();input.value='example';input.dispatchEvent(new w.Event('input'))
+ clear.focus();clear.click();expanded(false);assert.equal(input.value,'')
+ toggle.click();input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+ expanded(false);assert.equal(w.document.activeElement,toggle)
+})
+test('click particles run on public pages only, including after admin login',async t=>{
+ const layout=await readFile('src/layouts/BaseLayout.astro','utf8')
+ const script=layout.split('<script>').find(s=>s.includes('function createParticle(')).split('</script>')[0]
+ const js=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
+ for(const editor of [false,true]){
+   const {window:w}=new JSDOM(editor?'<content-editor></content-editor>':'<main></main>',{runScripts:'outside-only'})
+   t.after(()=>w.close())
+   w.matchMedia=()=>({matches:false})
+   w.setTimeout=(fn,delay)=>{if(delay<1000)fn()}
+   w.eval(js);w.document.dispatchEvent(new w.Event('DOMContentLoaded'))
+   w.document.body.dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail:1}))
+   assert.equal(!!w.document.querySelector('.click-particle'),!editor)
+ }
+})
 test('guest and normal account cannot load private editor content',async t=>{
  for(const role of ['guest','member']){const ui=await setup(t,{role});assert.equal(ui.root.querySelector('[data-shell]').hidden,true);assert.ok(!ui.calls.some(c=>c.action==='read'));assert.equal(ui.root.querySelector('[data-editor]').textContent,'')}
 })

@@ -53,10 +53,25 @@ export class ContentEditor extends HTMLElement{
     this.q('[data-back-blog]').onclick=()=>void this.selectView('blog')
     this.q('[data-import-trigger]').onclick=()=>this.q<HTMLInputElement>('[data-import]').click()
     const search=this.q<HTMLInputElement>('[data-search]'),box=this.q('[data-search-box]'),toggle=this.q('[data-search-toggle]')
-    toggle.onclick=()=>{box.dataset.open='true';toggle.setAttribute('aria-expanded','true');search.focus()}
-    this.q('[data-search-clear]').onclick=()=>{search.value='';this.searchChanged();search.focus()}
-    search.onkeydown=e=>{if(e.key==='Escape'){search.value='';box.dataset.open='false';toggle.setAttribute('aria-expanded','false');this.searchChanged();toggle.focus()}}
-    search.onblur=()=>{if(!search.value){box.dataset.open='false';toggle.setAttribute('aria-expanded','false')}}
+    const tools=box.parentElement!,backup=tools.querySelector('details')!
+    const closeSearch=()=>{
+      const filtered=!!search.value
+      search.value=''
+      this.setSearchOpen(false)
+      toggle.focus({preventScroll:true})
+      if(filtered)this.searchChanged()
+    }
+    // Keep the adjacent backup summary still while the pointer or focus moves to it.
+    box.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!backup.open)this.setSearchOpen(true)},{signal})
+    toggle.onclick=()=>{this.setSearchOpen(true);search.focus()}
+    this.q('[data-search-clear]').onclick=closeSearch
+    box.onkeydown=e=>{if(e.key==='Escape'&&box.dataset.open==='true'){e.preventDefault();closeSearch()}}
+    tools.addEventListener('pointerleave',()=>{
+      if(!search.value&&!box.contains(document.activeElement)&&!backup.open)this.setSearchOpen(false)
+    },{signal})
+    tools.addEventListener('focusout',e=>{
+      if(!tools.contains(e.relatedTarget as Node|null)&&!tools.matches(':hover')&&!search.value&&!backup.open)this.setSearchOpen(false)
+    },{signal})
     this.q('[data-refresh]').onclick=()=>void this.refresh().catch(e=>this.notice(e.message,true))
     this.q('[data-review]').onclick=()=>void this.review().catch(e=>this.notice(e.message,true))
     this.q('[data-recover]').onclick=()=>void this.recover()
@@ -218,10 +233,15 @@ export class ContentEditor extends HTMLElement{
     if(generation!==this.sectionGeneration)return
     this.inlinePreviewDispose?.()
     this.view=view;this.category=category;this.current='';this.q<HTMLInputElement>('[data-search]').value=''
+    this.setSearchOpen(false)
     this.renderList()
     if(view==='profile'||view==='academic'||view==='friend'){await this.open(view==='profile'?PROFILE:view==='academic'?ACADEMIC:LINKS);return}
     if(view==='media'){await this.mediaLibrary();return}
     if(generation===this.sectionGeneration)this.renderEmpty()
+  }
+  private setSearchOpen(open:boolean){
+    this.q('[data-search-box]').dataset.open=String(open)
+    this.q('[data-search-toggle]').setAttribute('aria-expanded',String(open))
   }
   private searchChanged(){this.renderList();if(this.view==='media')void this.mediaLibrary()}
   private renderList(){
