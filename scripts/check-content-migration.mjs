@@ -1,26 +1,31 @@
 /** Local integration check. Temporary content is always removed and is never published. */
 import assert from 'node:assert/strict'
-import { mkdir, writeFile, readFile, unlink, rmdir, access } from 'node:fs/promises'
+import { cp, mkdtemp, rm, mkdir, writeFile, readFile, access } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { join, resolve, sep } from 'node:path'
 import { parse } from 'node-html-parser'
 import { newArticle,writeArticle } from '../supabase/functions/_shared/git-content.ts'
 
-const root = fileURLToPath(new URL('../', import.meta.url))
-const astroPackage = JSON.parse(await readFile(join(root,'node_modules/astro/package.json'),'utf8'))
-const astroCli = join(root,'node_modules/astro',astroPackage.bin.astro)
+const project = fileURLToPath(new URL('../', import.meta.url))
+const work = join(project,'work')
+await mkdir(work,{recursive:true})
+const root = await mkdtemp(join(work,'site-check-'))
+const astroPackage = JSON.parse(await readFile(join(project,'node_modules/astro/package.json'),'utf8'))
+const astroCli = join(project,'node_modules/astro',astroPackage.bin.astro)
 const output = resolve(root, '.content-check-dist')
 assert.ok(output.startsWith(root), 'Keep test output inside this repository')
 const directories = ['migration-check', 'migration-fallback', 'migration-draft', 'migration-cms'].map(name => join(root,'src/content/blogs',name))
 directories.push(join(root,'src/content/blogs/tech'),join(root,'src/content/blogs/tech/migration-nested'),join(root,'src/content/collection/tech'),join(root,'src/content/collection/tech/migration-nested'))
 const collection = join(root,'src/content/collection/migration-check.md')
-const createdFiles = [], createdDirectories = []
 const article = (title, extra = '') => `---\ntitle: "${title}"\ndescription: "Local migration validation"\npublishDate: 2026-10-18\ntags: [Migration]\ncategory: technical\n${extra}---\n\n`
 try {
+  for (const name of ['src','scripts','public','supabase/functions','astro.config.mjs','tsconfig.json','package.json','tailwind.config.mjs']) {
+    await cp(join(project,name),join(root,name),{recursive:true})
+  }
   for (const dir of directories) {
     assert.ok(dir.startsWith(join(root,'src/content') + sep))
-    try{await mkdir(dir);createdDirectories.push(dir)}catch(error){if(error.code!=='EEXIST')throw error}
+    try{await mkdir(dir)}catch(error){if(error.code!=='EEXIST')throw error}
   }
   const testAvatar = JSON.parse(await readFile(join(root,'src/data/profile.json'),'utf8')).avatar
   const body = `
@@ -64,7 +69,6 @@ A footnote[^1].
   for (const [filename, contents] of fixtures) {
     try { await access(filename); throw new Error(`Refusing to overwrite ${filename}`) } catch (error) { if (error.code !== 'ENOENT') throw error }
     await writeFile(filename, contents, {flag:'wx'})
-    createdFiles.push(filename)
   }
   const code = await new Promise((done, reject) => {
     const child = spawn(process.execPath,[astroCli,'build','--outDir',output],{cwd:root,stdio:'inherit'})
@@ -112,8 +116,9 @@ A footnote[^1].
   }
   assert.match(await readFile(join(output,'rss.xml'),'utf8'),/迁移验收文章/)
   assert.doesNotMatch(await readFile(join(output,'rss.xml'),'utf8'),/NEVER_PUBLISH_MIGRATION_DRAFT/)
+  if (process.env.SITE_LOCAL_PREVIEW === '1' && !process.env.CI) await cp(output,join(work,'review-preview'),{recursive:true})
   console.log('PASS: bilingual Markdown/MDX, fallback, drafts, images, math, tables, code, footnotes, collections and RSS.')
 } finally {
-  for (const file of createdFiles.reverse()) await unlink(file)
-  for (const dir of createdDirectories.reverse()) await rmdir(dir)
+  assert.ok(root.startsWith(work + sep + 'site-check-'))
+  await rm(root,{recursive:true,force:true,maxRetries:3})
 }

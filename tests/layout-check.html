@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Isolated layout check</title>
+<style>
+body{margin:10px;font:14px system-ui}iframe{border:0;transform-origin:top left}header{display:flex;align-items:center;gap:1em}main{display:flex;flex-wrap:wrap;gap:10px}section{overflow:hidden;border:1px solid #999}pre{white-space:pre-wrap}
+</style>
+<header><strong>Layout check</strong><output>Preparing…</output></header>
+<pre></pre><main></main>
+<script type="module">
+const params=new URLSearchParams(location.search)
+const widths=params.get('width')?[Number(params.get('width'))]:[320,375,390,430,1280,1440,1920]
+const pages=params.has('page')?[params.get('page')]:['','blog/all/','blog/migration-check/','academic/','about/','links/','tags/','archives/','collection/','admin/']
+const results=document.querySelector('output'),errors=document.querySelector('pre'),stage=document.querySelector('main')
+let n=0,fail=0
+async function check(path,en,dark,width,keep=false){
+  const f=document.createElement('iframe'),box=document.createElement('section')
+  const scale=Math.min(1,(innerWidth-50)/width)
+  const height=width<600?880:930
+  f.width=width;f.height=height
+  f.style.transform='scale('+scale+')'
+  box.style.width=width*scale+'px';box.style.height=height*scale+'px'
+  const label=[width,en?'EN':'ZH',dark?'dark':'light',path||'home'].join(' ')
+  f.title=label;box.append(f);stage.append(box)
+  const loaded=new Promise(resolve=>{f.onload=resolve})
+  f.src=(en?'/en/':'/')+path
+  await loaded
+  const doc=f.contentDocument
+  doc.documentElement.classList.toggle('dark',dark)
+  await doc.fonts.ready
+  const root=doc.documentElement
+  const findings=[]
+  if(root.classList.contains('dark')!==dark)findings.push('theme')
+  if(!doc.querySelector('h1')||!doc.querySelector('footer'))findings.push('heading/footer')
+  if(!doc.querySelector('header-component .header-brand')||!doc.querySelector('main'))findings.push('structure')
+  if(root.lang.startsWith('en')!==en)findings.push('lang')
+  if(root.scrollWidth>root.clientWidth+1)findings.push('overflow '+root.scrollWidth)
+  if(path==='blog/migration-check/'&&(!doc.querySelector('.katex')||!doc.querySelector('.shiki')||!doc.querySelector('table')))findings.push('article')
+  if(path===''||path==='about/'){
+    const img=doc.querySelector(path?'figure.about-photo img':'img.profile-avatar')
+    if(!img?.naturalWidth||!img.currentSrc.includes('/display/'))findings.push('image')
+  }
+  if(findings.length){fail++;errors.textContent+=label+' '+findings.join(', ')+'\n'}
+  n++;results.textContent=n+' layouts · '+fail+' issues'
+  if(!keep)box.remove()
+}
+for(const width of widths)for(const en of [false,true])for(const dark of [false,true])for(const page of pages){
+  await check(page,en,dark,width,params.has('page'))
+}
+results.textContent+=' · Complete'
+</script></html>

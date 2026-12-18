@@ -290,3 +290,16 @@ test('GitHub API quota falls back to raw files only when the complete calendar a
   assert.ok(calls.every(call=>call.options.credentials==='omit'))
   await assert.rejects(fetchContributionBundle({now,fetcher:async(url,options)=>url.split('?')[0].endsWith('-dark.svg')?response(light):fetcher(url,options)}))
 })
+
+test('scheduled refresh ignores check times and never deploys another revision',async()=>{
+  const {fingerprint,shouldPublish}=await import('../scripts/refresh-decision.mjs')
+  const feed={feeds:[{articles:[1],status:'ok'}]}
+  const hash=fingerprint(feed,{dataHash:'a',checkedAt:1})
+  assert.equal(hash,fingerprint(feed,{dataHash:'a',checkedAt:2}))
+  assert.notEqual(hash,fingerprint(feed,{dataHash:'b'}))
+  const live={deployedCommit:'current',snapshotHash:hash}
+  assert.equal(shouldPublish('schedule','current',live,hash),false)
+  assert.equal(shouldPublish('schedule','current',live,'changed'),true)
+  assert.equal(shouldPublish('schedule','old',live,'changed'),false)
+  assert.equal(shouldPublish('push','current',live,hash),true)
+})

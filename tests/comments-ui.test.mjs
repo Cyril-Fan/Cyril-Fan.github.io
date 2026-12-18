@@ -75,9 +75,10 @@ const flush = async () => {
   await new Promise(setImmediate)
 }
 async function until(condition, description) {
-  for (let index = 0; index < 100; index++) {
+  const deadline = performance.now() + 3000
+  while (performance.now() < deadline) {
     if (condition()) return
-    await flush()
+    await new Promise(resolve => setTimeout(resolve, 5))
   }
   assert.fail(`Timed out: ${description}`)
 }

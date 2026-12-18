@@ -3,13 +3,15 @@
 
 Sign in with the existing owner account. The editor shows the sign-in form directly when signed out, with password recovery and verification-email options. It reads the original GitHub files. Supabase retains accounts, comments, user avatars and page views; it no longer stores a duplicate content library.
 
+Local saves encrypt images separately and reuse unchanged bytes within the same copy. Downloaded JSON backups include private text and images. Store them privately. The editor exports v3 and reads v2 and v3, subject to available browser storage.
+
 ## Editing and publishing
 
 1. Choose Home & About, Blog, Academic, Friends or Images. Fixed forms open directly. Blog contains Research, Technical and Daily Life folders, each with articles and collections.
 2. Open a file or create content. Edits and new images are automatically saved in this browser, without changing GitHub.
-3. Use the Markdown toolbar. Articles open with the editor on the left and the current full article preview on the right; phones start in Edit mode. Switch between Edit and Article preview; the active mode is highlighted. Preview-only mode hides formatting tools. Tools use the text selection or cursor.
-4. Choose Review & publish, inspect the original/local comparison and select the files to submit. Include new images referenced by selected content.
-5. Submit the selection as one Git commit. “Committed to GitHub · building” is separate from “Published live”; the latter requires the live release marker.
+3. Use the Markdown toolbar. Articles open with the editor on the left and the current full article preview on the right; drag the divider to resize or double-click it to reset. Phones start in Edit mode. Switch between Edit and Article preview; the active mode is highlighted. Preview-only mode hides formatting tools. Tools use the text selection or cursor.
+4. Choose Review & publish, inspect the original/local comparison and select the files to submit. Required uploads follow the selected files. Hidden posts and their exclusive images start unchecked. If submitted, their sources are public on GitHub.
+5. Submit the selection as one Git commit. “Committed to GitHub · awaiting deployment confirmation” is separate from “Published live”; the latter requires the live release marker.
 
 GitHub is public. A committed `draft: true` article is hidden from the website but its source remains public. Keep genuinely private work in the local browser copy.
 

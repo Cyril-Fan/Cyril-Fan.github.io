@@ -8,6 +8,8 @@
 
 | 内容 | 唯一正式源 / 本地副本 | 页面实现 |
 | --- | --- | --- |
+| 双语列表与文章 | `src/components/pages/*Page.astro` | `src/utils/list-routes.ts`、`src/lib/blog-presentation.ts` |
+| 头像及照片的展示尺寸 | `src/lib/profile-images.ts` | `src/pages/display/[name].webp.ts`，原图不变 |
 | 未提交内容和新图片 | 当前浏览器加密 IndexedDB；无服务端草稿 | content-editor.ts、content-local.ts |
 | 首页与关于资料 | [src/data/profile.json](src/data/profile.json) | HomePage / AboutPage / AboutPhoto |
 | 学术、论文和项目 | [src/data/academic.json](src/data/academic.json) | AcademicPage、PublicationSection、ResearchProjectSection |
@@ -32,7 +34,7 @@
 | [`src/lib/`](src/lib/) | 交互、认证、评论、数据校验与刷新逻辑 | 改行为时查看这里，通常不是日常写作入口 |
 | [`supabase/`](supabase/) | 评论和访问计数的数据库结构、迁移与部署说明 | SQL 文件是结构版本；真实账户、留言、访问总数在 Supabase |
 | [`scripts/`](scripts/) | 头像导入、图标生成、贡献和 RSS 同步、构建检查 | 优先用脚本生成资源，避免手动修改产物 |
-| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | 测试、更新数据、构建、发布 | 推送 `main` 自动发布，并有每小时计划构建 |
+| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | 正式发布执行完整验收。定时检查由 `scripts/refresh-decision.mjs` 比对线上版本及展示数据 | 推送 `main` 自动发布，并有每小时计划构建 |
 
 ## 个人资料、首页和公共界面
 
@@ -125,7 +127,7 @@ npm run avatar:friend -- "C:/path/to/original-photo.jpg" friend-name
 
 | 数据 | 当前更新方式 | 注意 |
 | --- | --- | --- |
-| 贡献日历、蛇图、贡献总数 | 首页可见时通常每 2 分钟检查资料仓库，重新联网立即重查；GitHub 不可用时读取本站完整快照；网站每小时尝试构建快照 | 资料仓库也需要先完成生成，GitHub 任务可能排队；超过 36 小时会显示延迟提示，日历和两套蛇图不会混用不同版本 |
+| 贡献日历、蛇图、贡献总数 | 首页可见时通常每 2 分钟检查资料仓库，重新联网立即重查；GitHub 不可用时读取本站完整快照；每小时尝试刷新快照，数据未变化时跳过部署 | 资料仓库也需要先完成生成，GitHub 任务可能排队；超过 36 小时会显示延迟提示，日历和两套蛇图不会混用不同版本 |
 | 朋友圈文章 | 每次打开友链页并接近朋友圈时自动检查一次已配置的公开 RSS / Atom，在原列表应用更新。也可手动刷新 | 浏览器请求不带登录凭据或来源页面。CORS、断网或其他读取失败时使用最近成功的记录或构建快照 |
 | 朋友圈初始快照 | 每次构建尝试抓取 RSS / Atom，工作流约每小时尝试运行 | 实际运行可能延迟。自动更新保留分页、随机推荐和留言草稿，作者弹层关闭后再补上列表更改 |
 | 评论、昵称、头像 | 页面进入或手动刷新从 Supabase 读取；评论区可见时每分钟检查前 30 条是否变化 | 变化后提示刷新；分页中更深的旧留言需手动刷新后重读，不自动覆盖输入 |

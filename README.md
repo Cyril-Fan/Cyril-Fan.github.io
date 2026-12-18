@@ -37,7 +37,11 @@ npm run preview
 
 网站工作流每小时尝试更新构建快照。浏览器在首页可见时另检查最新资料提交，每个页面最多每 5 分钟一次；两个新图解码完成后，才同时更新动画、日历和总数。GitHub 不可用时会读取本站最新发布的完整快照；构建也优先恢复线上较新的整包，再尝试 GitHub。失败不会伪造更新日期或把新版本换回旧版本，超过 36 小时会提示延迟，不影响静态日历查询。浏览器请求不带本站登录凭据或页面地址，CI 的短期 token 只发给 GitHub API。GitHub 数据、任务队列和 CDN 仍可能延迟。展开贡献总数可查看数据日期及 24 小时制更新时间。
 
-修改框架或文章处理插件后，可运行 `npm run test:content`：用临时中英文文章检查 MDX、公式、代码、图片、回退页面、草稿、搜索与 RSS，完成后移除临时内容，产物位于忽略提交的 `.content-check-dist/`。检查时不要同时编辑对应的 `migration-*` 临时内容目录。执行 `npm audit` 检查完整依赖树，生产依赖可另运行 `npm audit --omit=dev`。
+`npm run test:content` 在 `work/` 下的独立临时目录构建中英文样例，检查静态 MDX、公式、代码、图片、回退、草稿、合集及 RSS。验收后删除该临时目录。正式站只部署 `dist/`。
+
+本机浏览器验收可在运行上述命令前设置 `SITE_LOCAL_PREVIEW=1`，再运行 `node scripts/preview-isolated.mjs`，按终端提示打开本机验收页。验收页限制外部请求，生成的预览仅位于忽略提交的 `work/review-preview/`。
+
+正式提交和手动发布执行完整测试、构建及上线检查。每小时的定时任务尝试刷新订阅和贡献快照，只有当前已部署版本的展示数据变化才会重新构建。调度、上游刷新和缓存均可能延迟。
 
 GitHub Actions 在发布前会自动执行 `npm ci`、`npm test`、`npm run test:database` 和 `npm run build`，任一步失败都不会进入部署步骤。
 
@@ -52,8 +56,8 @@ GitHub Actions 在发布前会自动执行 `npm ci`、`npm test`、`npm run test
 | 站点名、邮箱、GitHub、域名、导航、集成开关 | `src/site.config.ts` |
 | 双语首页与关于 | 后台“首页与关于”；发布为 `src/data/profile.json` |
 | 研究与项目 | 后台“学术与项目”；直接编辑 src/data/academic.json，复用 Axi 论文与项目组件 |
-| 博客文章 | 后台“文章”；发布为 `src/content/blogs/<slug>/index.md` 和可选 `index-en.md` |
-| 主页与评论站长头像 | 后台“首页与关于”；空值沿用 `src/assets/avatar.png` 与 `public/avatar/avatar.png` |
+| 博客文章 | 后台“博客” → 分类 → 文章，发布为 `src/content/blogs/<research|tech|daily>/<slug>/index.md` 和可选 `index-en.md` |
+| 主页与评论站长头像 | 后台“首页与关于”维护 `src/data/profile.json` 的 `avatar`，构建生成各尺寸展示图和固定的 `/avatar/avatar.png` |
 | 关于页照片 | 后台“首页与关于”的照片字段；空值隐藏照片，替换通过图片库同步引用 |
 | 友链与朋友圈 | 后台“友链”生成 `public/links.json`；按名称字典序显示。RSS 快照每次构建刷新，失败时保留每个源最近成功内容 |
 | 新图片 | 浏览器本地暂存；发布为 public/media/image-内容指纹.webp 等文件 |

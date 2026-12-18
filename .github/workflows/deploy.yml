@@ -18,6 +18,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.refresh.outputs.publish }}
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
       PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
@@ -29,19 +31,32 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run test:database
-      - name: Refresh contributions and build the site
-        run: npm run build
+      - name: Verify code and database on release
+        if: github.event_name != 'schedule'
+        run: |
+          npm test
+          npm run test:database
+          npm run test:content
+          npm run check
+      - name: Refresh data and compare with the deployed revision
+        id: refresh
+        run: |
+          npm run refresh:data
+          node scripts/refresh-decision.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Verify the generated contribution bundle
-        run: node --test tests/contribution-snake.test.mjs tests/github-calendar.test.mjs
+      - name: Verify snapshot and build
+        if: steps.refresh.outputs.publish == 'true'
+        run: |
+          node --test tests/contribution-snake.test.mjs tests/github-calendar.test.mjs
+          npm exec -- astro build
       - uses: actions/upload-pages-artifact@v4
+        if: steps.refresh.outputs.publish == 'true'
         with:
           path: dist
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
