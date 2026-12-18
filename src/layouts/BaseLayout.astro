@@ -476,7 +476,7 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
           }, 1100)
         }
         document.addEventListener('click', (e) => {
-          if (reducedMotion.matches || e.detail === 0) return
+          if (reducedMotion.matches || e.detail === 0 || (e.target instanceof Element && e.target.closest('header-component'))) return
           const particleCount = 10
           const baseDistance = 18
           for (let i = 0; i < particleCount; i++) {

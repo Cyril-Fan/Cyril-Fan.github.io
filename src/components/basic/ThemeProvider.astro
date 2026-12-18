@@ -32,7 +32,9 @@
   // Listen for toast event
   document.addEventListener('toast', (e) => {
     const { message } = (e as CustomEvent).detail
+    document.querySelector('[data-site-toast]')?.remove()
     const toast = document.createElement('div')
+    toast.dataset.siteToast = ''
     toast.className =
       'animate fixed bottom-8 z-20 px-4 py-2 bg-muted text-foreground rounded-lg border border-border shadow-lg flex items-center gap-2'
     toast.setAttribute('role', 'status')

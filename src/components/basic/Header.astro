@@ -203,6 +203,11 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
       // Menu
       const menuButton = this.querySelector<HTMLButtonElement>('#toggleMenu')
       const blogButton = this.querySelector<HTMLButtonElement>('.blog-disclosure')
+      const desktopBlog = this.querySelector<HTMLElement>('.menu-item-with-dropdown')
+      const desktop = window.matchMedia('(min-width: 768px)')
+      const allowDropdown = () => desktopBlog?.classList.remove('dismissed')
+      desktopBlog?.addEventListener('pointerenter', allowDropdown, { signal })
+      desktopBlog?.addEventListener('focusin', allowDropdown, { signal })
       const setMenu = (expanded: boolean, restoreFocus = false) => {
         this.classList.toggle('expanded', expanded)
         menuButton?.setAttribute('aria-expanded', String(expanded))
@@ -216,14 +221,23 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
         if (restoreFocus) menuButton?.focus()
       }
       setMenu(false)
-      menuButton?.addEventListener('click', () => setMenu(!this.classList.contains('expanded')), { signal })
+      menuButton?.addEventListener('click', (event) => {
+        const opening = !this.classList.contains('expanded')
+        setMenu(opening)
+        // The mobile navigation precedes the toggle in tab order.
+        if (opening && event.detail === 0) blogButton?.focus()
+      }, { signal })
       blogButton?.addEventListener('click', () => {
         blogButton.setAttribute('aria-expanded', String(blogButton.getAttribute('aria-expanded') !== 'true'))
       }, { signal })
       document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && this.classList.contains('expanded')) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        if (this.classList.contains('expanded')) {
           event.preventDefault()
           setMenu(false, true)
+        } else if (desktop.matches && desktopBlog && (desktopBlog.matches(':hover') || desktopBlog.contains(document.activeElement))) {
+          if (desktopBlog.contains(document.activeElement)) desktopBlog.querySelector<HTMLElement>('.blog-menu-link')?.focus()
+          desktopBlog.classList.add('dismissed')
         }
       }, { signal })
       document.addEventListener('pointerdown', (event) => {
@@ -235,7 +249,8 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
       this.addEventListener('focusout', (event) => {
         if (event.relatedTarget instanceof Node && !this.contains(event.relatedTarget)) setMenu(false)
       }, { signal })
-      window.matchMedia('(min-width: 768px)').addEventListener('change', (event) => {
+      desktop.addEventListener('change', (event) => {
+        allowDropdown()
         if (event.matches) setMenu(false)
       }, { signal })
     }
@@ -422,12 +437,12 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
       translate: 0 -.375rem;
       transition: opacity .2s ease, translate .2s ease, visibility .2s;
     }
-    .menu-item-with-dropdown:is(:hover, :focus-within) .dropdown-menu {
+    .menu-item-with-dropdown:not(.dismissed):is(:hover, :focus-within) .dropdown-menu {
       opacity: 1;
       visibility: visible;
       translate: 0;
     }
-    .menu-item-with-dropdown:is(:hover, :focus-within) .blog-menu-link :global(svg.chevron-icon) {
+    .menu-item-with-dropdown:not(.dismissed):is(:hover, :focus-within) .blog-menu-link :global(svg.chevron-icon) {
       transform: rotate(180deg);
     }
   }

@@ -51,9 +51,16 @@ export class ContentEditor extends HTMLElement{
     this.q('[data-create]').onclick=()=>void this.create('post')
     this.q('[data-create-collection]').onclick=()=>void this.create('collection')
     this.q('[data-back-blog]').onclick=()=>void this.selectView('blog')
-    this.q('[data-import-trigger]').onclick=()=>this.q<HTMLInputElement>('[data-import]').click()
     const search=this.q<HTMLInputElement>('[data-search]'),box=this.q('[data-search-box]'),toggle=this.q('[data-search-toggle]')
     const tools=box.parentElement!,backup=tools.querySelector('details')!
+    document.addEventListener('click',e=>{
+      if(!backup.open||e.composedPath().includes(backup))return
+      backup.open=false
+      if(!search.value&&!e.composedPath().includes(tools))this.setSearchOpen(false)
+    },{signal})
+    backup.onkeydown=e=>{
+      if(e.key==='Escape'&&backup.open){e.preventDefault();backup.open=false;backup.querySelector('summary')?.focus()}
+    }
     const closeSearch=()=>{
       const filtered=!!search.value
       search.value=''
@@ -75,7 +82,8 @@ export class ContentEditor extends HTMLElement{
     this.q('[data-refresh]').onclick=()=>void this.refresh().catch(e=>this.notice(e.message,true))
     this.q('[data-review]').onclick=()=>void this.review().catch(e=>this.notice(e.message,true))
     this.q('[data-recover]').onclick=()=>void this.recover()
-    this.q('[data-export]').onclick=()=>this.exportLocal()
+    this.q('[data-export]').onclick=()=>{backup.open=false;this.exportLocal()}
+    this.q('[data-import-trigger]').onclick=()=>{backup.open=false;this.q<HTMLInputElement>('[data-import]').click()}
     this.q<HTMLInputElement>('[data-import]').onchange=()=>{const f=this.q<HTMLInputElement>('[data-import]').files?.[0];if(f)void this.importLocal(f)}
     this.q('[data-search]').addEventListener('input',()=>this.searchChanged(),{signal})
     window.addEventListener(COMMENT_AUTH_EVENT,()=>void this.authorize(),{signal})
@@ -95,6 +103,7 @@ export class ContentEditor extends HTMLElement{
     this.dialogCancel?.();this.q<HTMLDialogElement>('dialog').close();this.q('[data-dialog]').replaceChildren()
     this.q('[data-shell]').hidden=true;this.q('[data-gate]').hidden=false;this.q('[data-list]').replaceChildren();this.q('[data-editor]').replaceChildren();this.q('[data-submission]').replaceChildren()
     this.referenceCache.clear();this.remote.clear();this.entries=[];this.current='';this.busy=false;this.notice('')
+    this.resetTools()
     for(const u of this.blobUrls.values())URL.revokeObjectURL(u);this.blobUrls.clear()
     clearTimeout(this.previewTimer);clearTimeout(this.statusTimer);this.previewGeneration++
   }
@@ -232,12 +241,17 @@ export class ContentEditor extends HTMLElement{
     }catch(error){this.notice((error as Error).message,true);return}
     if(generation!==this.sectionGeneration)return
     this.inlinePreviewDispose?.()
-    this.view=view;this.category=category;this.current='';this.q<HTMLInputElement>('[data-search]').value=''
-    this.setSearchOpen(false)
+    this.view=view;this.category=category;this.current='';this.resetTools()
     this.renderList()
     if(view==='profile'||view==='academic'||view==='friend'){await this.open(view==='profile'?PROFILE:view==='academic'?ACADEMIC:LINKS);return}
     if(view==='media'){await this.mediaLibrary();return}
     if(generation===this.sectionGeneration)this.renderEmpty()
+  }
+  private resetTools(){
+    const box=this.q('[data-search-box]')
+    box.parentElement!.querySelector('details')!.open=false
+    this.q<HTMLInputElement>('[data-search]').value=''
+    this.setSearchOpen(false)
   }
   private setSearchOpen(open:boolean){
     this.q('[data-search-box]').dataset.open=String(open)
@@ -250,6 +264,11 @@ export class ContentEditor extends HTMLElement{
     this.q('[data-category-tools]').hidden=this.view!=='blog'||!this.category
     this.q('[data-category-name]').textContent=this.categoryLabel(this.category)
     this.q('[data-search-box]').hidden=!((this.view==='blog'&&this.category)||this.view==='media')
+    if(this.view==='blog'&&this.current&&!this.file(this.current)&&!this.entries.some(e=>e.path===this.current)){
+      this.current=''
+      this.inlinePreviewDispose?.()
+      this.renderEmpty()
+    }
     const query=this.q<HTMLInputElement>('[data-search]').value.toLowerCase()
     const paths=[...new Set([...this.entries.map(e=>e.path),...this.space?.files.map(f=>f.path)||[]])].filter(p=>this.view==='blog'&&['post','collection'].includes(pathKind(p)||'')&&contentCategory(p,this.file(p)?.content)===this.category).sort((a,b)=>this.label(a).localeCompare(this.label(b)))
     const shown=paths.filter(p=>(p+' '+this.label(p)).toLowerCase().includes(query))
@@ -286,7 +305,9 @@ export class ContentEditor extends HTMLElement{
     const target=this.q('[data-editor]');target.replaceChildren()
     const header=el('div','','cms-editor-head');header.append(el('h2',this.label(path)),el('code',path,'cms-path'));target.append(header)
     const actions=el('div','','cms-actions')
-    actions.append(this.btn(this.t('放弃本地修改','Discard local edits'),()=>this.discard(path)),this.btn(this.t('编辑原文件','Edit source'),()=>this.sourceEditor(path)))
+    actions.append(this.btn(this.t('放弃本地修改','Discard local edits'),()=>this.discard(path)))
+    if(f.content===null){target.append(actions,el('p',this.t('此文件等待删除；发布前可以放弃修改。','This file is staged for deletion. Discard to undo before publishing.')));return}
+    actions.append(this.btn(this.t('编辑原文件','Edit source'),()=>this.sourceEditor(path)))
     if(['post','collection'].includes(kind))actions.append(this.btn(this.t('全屏文章预览','Full article preview'),()=>this.fullPreview(path)))
     if(path!==PROFILE&&path!==ACADEMIC&&path!==LINKS)actions.append(this.btn(this.t('删除文件','Delete file'),()=>this.stageDelete(path),'cms-danger'))
     else actions.append(this.btn(this.t('清空内容…','Clear content…'),()=>this.clearFixed(path)))
@@ -296,7 +317,6 @@ export class ContentEditor extends HTMLElement{
       await this.open(translated)
     }))
     target.append(actions)
-    if(f.content===null){target.append(el('p',this.t('此文件等待删除；发布前可以放弃修改。','This file is staged for deletion. Discard to undo before publishing.')));return}
     try{
       if(kind==='post'||kind==='collection')this.articleEditor(path,f.content,target)
       else this.jsonEditor(path,f.content,target)
@@ -787,7 +807,7 @@ export class ContentEditor extends HTMLElement{
     const next={...clone(source),id:crypto.randomUUID(),owner:this.owner,repository:REPOSITORY,updated:new Date().toISOString()}
     try{await store.save(next)}catch{this.notice(this.t('副本保存失败，未切换；当前编辑仍保留。请导出备份或释放浏览器空间后重试。','Copy could not be saved. Current edits kept without switching. Export a backup or free browser storage and retry.'),true);return false}
     if(!unchanged()){this.notice(this.t('保存期间有新修改，未切换；导入或恢复的副本也已保留。','New edits arrived while saving. No switch; the imported/restored copy is also preserved.'),true);return false}
-    this.space=next;this.holdWorkspace();this.releaseUnusedImageUrls()
+    this.space=next;this.holdWorkspace();this.releaseUnusedImageUrls();this.resetTools()
     this.q<HTMLDialogElement>('dialog').close();this.renderList();this.renderSubmission()
     this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()
     if(next.files[0])await this.open(next.files[0].path);else await this.selectView(this.view,this.category)

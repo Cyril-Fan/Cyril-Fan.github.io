@@ -82,18 +82,27 @@ test('editor search stays put at the backup summary and closes explicitly even w
  clear.focus();clear.click();expanded(false);assert.equal(input.value,'')
  toggle.click();input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
  expanded(false);assert.equal(w.document.activeElement,toggle)
+ summary.click();assert.ok(backup.open)
+ summary.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+ assert.equal(backup.open,false);assert.equal(w.document.activeElement,summary)
+ summary.click();w.document.body.click();assert.equal(backup.open,false)
+ toggle.click();input.value='private filter';summary.click()
+ await open('友链');assert.equal(backup.open,false);assert.equal(input.value,'');expanded(false)
 })
-test('click particles run on public pages only, including after admin login',async t=>{
+test('click particles skip header links, nested icons, mobile controls and the entire editor',async t=>{
  const layout=await readFile('src/layouts/BaseLayout.astro','utf8')
  const script=layout.split('<script>').find(s=>s.includes('function createParticle(')).split('</script>')[0]
  const js=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
  for(const editor of [false,true]){
-   const {window:w}=new JSDOM(editor?'<content-editor></content-editor>':'<main></main>',{runScripts:'outside-only'})
+   const {window:w}=new JSDOM('<header-component><a><span>Blog</span></a><button><svg><path/></svg></button><button>Menu</button></header-component>'+(editor?'<content-editor></content-editor>':'<main></main>'),{runScripts:'outside-only'})
    t.after(()=>w.close())
    w.matchMedia=()=>({matches:false})
    w.setTimeout=(fn,delay)=>{if(delay<1000)fn()}
    w.eval(js);w.document.dispatchEvent(new w.Event('DOMContentLoaded'))
-   w.document.body.dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail:1}))
+   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail:1}))
+   for(const el of w.document.querySelectorAll('header-component *'))click(el)
+   assert.equal(w.document.querySelector('.click-particle'),null)
+   click(w.document.body)
    assert.equal(!!w.document.querySelector('.click-particle'),!editor)
  }
 })
@@ -225,6 +234,27 @@ async function createPreviewDocument(ui,name,kind='post'){
  ui.root.querySelector('dialog input').value=name;await ui.click('建立本地副本')
  return ui.root.querySelector('[data-editor] iframe')
 }
+test('discarded or deleted posts cannot reappear as pending deletions on refresh',async t=>{
+ for(const discard of [true,false]){
+   const ui=await setup(t)
+   await createPreviewDocument(ui,'removed-post')
+   const path=ui.root.current
+   assert.ok(path.includes('removed-post'))
+   ui.root.confirm=async()=>true
+   if(discard)await ui.click('放弃本地修改')
+   else{
+     const publish=async()=>{ui.root.querySelector('[data-review]').click();await tick();await ui.click('提交所选修改')}
+     await publish();assert.ok(ui.files.has(path))
+     await ui.click('删除文件')
+     assert.equal(ui.find('编辑原文件'),undefined)
+     assert.equal(ui.find('编辑英文版'),undefined)
+     await publish();assert.ok(!ui.files.has(path))
+   }
+   assert.equal(ui.root.current,'')
+   await ui.click('刷新')
+   assert.doesNotMatch(ui.root.querySelector('[data-editor]').textContent,/removed-post|等待删除/)
+ }
+})
 const previewTick=async()=>{await new Promise(r=>setTimeout(r,220));await tick()}
 function observePreview(ui,frame){
  assert.ok(frame,'article preview is immediately available in the editor')
