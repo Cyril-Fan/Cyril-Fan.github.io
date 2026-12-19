@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Isolated editor check</title>
+<style>body{font:15px system-ui;margin:16px}iframe{border:0}pre{white-space:pre-wrap}</style>
+<h1>Private editor layout</h1><output>Starting</output><pre></pre>
+<script type="module">
+const status=document.querySelector('output'),log=document.querySelector('pre')
+const wait=async(test,label)=>{
+  for(let i=0;i<120;i++){
+    const r=test()
+    if(r)return r
+    await new Promise(r=>setTimeout(r,60))
+  }
+  throw Error(label)
+}
+let passed=0,failed=0
+for(const width of [375,430,1280])for(const en of [false,true])for(const dark of [false,true]){
+  const label=[width,en?'en':'zh',dark?'dark':'light'].join(' ')
+  const frame=document.createElement('iframe')
+  frame.width=width;frame.height=915
+  frame.src=(en?'/en':'')+'/admin'
+  document.body.append(frame)
+  try{
+    const q=s=>frame.contentDocument?.querySelector(s)
+    await wait(()=>q('content-editor [data-shell]:not([hidden]) [data-editor] input'),'owner')
+    frame.contentDocument.documentElement.classList.toggle('dark',dark)
+    q('[data-kind=blog]').click()
+    ;(await wait(()=>q('.cms-folder:nth-child(2)'),'folders')).click()
+    await wait(()=>q('[data-list] button'),'list')
+    for(const title of ['Isolated reading preview','Preview series']){
+      const series=title==='Preview series'
+      const btn=Array.from(frame.contentDocument.querySelectorAll('[data-list] button')).find(b=>b.textContent.includes(title))
+      btn.click()
+      await wait(()=>q('.cms-editor-head')?.textContent.includes(title)&&q('.cms-preview-tabs'),'file')
+      if(width<768){
+        if(q('[data-editor] iframe'))throw Error('eager mobile iframe')
+        q('.cms-preview-tabs [data-mode=preview]').click()
+      }
+      const sub=()=>q('[data-editor] iframe')?.contentDocument
+      const check=series?'.post-preview [data-card-title]':'[data-preview-body] .katex'
+      await wait(()=>sub()?.querySelector(check),title+' '+q('.cms-preview-state')?.textContent)
+      const doc=sub()
+      await doc.fonts.ready
+      if(doc.documentElement.classList.contains('dark')!==dark||doc.documentElement.lang!==(en?'en':'zh'))throw Error('theme/locale')
+      if(series){
+        if(doc.querySelector(check).textContent!=='Isolated reading preview'||doc.querySelectorAll('.tag-list a').length!==3)throw Error('card title/tags')
+      }else if(!doc.querySelector('table')||!doc.querySelector('.shiki')||!doc.querySelector('img'))throw Error('markdown')
+      for(const root of [doc.documentElement,frame.contentDocument.documentElement]){
+        if(root.scrollWidth>root.clientWidth+1)throw Error(title+' overflow '+root.clientWidth+' → '+root.scrollWidth)
+      }
+    }
+    log.textContent+='OK '+label+'\n';passed++
+  }catch(e){log.textContent+='FAIL '+label+' '+e.message+'\n';failed++}
+  frame.remove()
+  status.textContent=passed+' passed, '+failed+' failed'
+}
+try{
+  const pagefind=await import('/pagefind/pagefind.js')
+  const result=await pagefind.search('Migration')
+  if(!result.results.length)throw Error('No local article returned')
+  log.textContent+='Pagefind returned '+result.results.length+' local results'
+}catch(e){log.textContent+='FAIL Pagefind '+e.message;failed++}
+status.textContent=passed+' editor layouts, '+failed+' failures · Complete'
+</script></html>

@@ -9,7 +9,7 @@ import { cn } from '@/utils'
 import { Button, FormattedDate, Icon } from '@/components/user'
 
 type Props<Tag extends HTMLTag> = Polymorphic<{ as: Tag }> & {
-  post: CollectionEntry<'blog'> | CollectionEntry<'blogEn'>
+  post: Pick<CollectionEntry<'blog'> | CollectionEntry<'blogEn'>,'id'|'data'|'filePath'|'body'>
   detailed?: boolean
   dateMode?: 'activity' | 'published'
   class?: string
@@ -59,7 +59,7 @@ const heroImageProps = data.heroImage ? {
           alt={heroImageProps.alt || data.title}
           class='cover-image absolute end-0 top-0 z-0 h-2/3 w-full rounded-2xl object-cover opacity-50 transition-opacity duration-300 group-hover/card:opacity-70 md:h-full md:w-3/5'
           loading='eager'
-          src={heroImageProps.src}
+          src={heroImageProps.src || undefined}
           width={heroImageProps.width}
           height={heroImageProps.height}
         />
@@ -71,7 +71,7 @@ const heroImageProps = data.heroImage ? {
     <Tag class='z-10 flex-grow'>
       {/* title */}
       <div class='flex justify-between'>
-        <div class={detailed ? 'font-medium' : undefined}>
+        <div data-card-title class={detailed ? 'font-medium' : undefined}>
           {data.draft && <span class='text-red-500'>{Astro.currentLocale === 'en' ? '(Draft) ' : '（草稿）'}</span>}
           {data.title}
         </div>
@@ -113,13 +113,13 @@ const heroImageProps = data.heroImage ? {
               {/* reading time */}
               <span class='flex items-center gap-1'>
                 <Icon name='time' class='size-4' />
-                {minutesRead}
+                <span data-card-time>{minutesRead}</span>
               </span>
               {/* language */}
               {data.language && (
                 <span class='flex items-center gap-1'>
                   <Icon name='earth' class='size-4' />
-                  {data.language}
+                  <span data-card-language>{data.language}</span>
                 </span>
               )}
             </div>

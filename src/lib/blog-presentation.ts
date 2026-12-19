@@ -31,7 +31,24 @@ export function readingTime(body: string, en = false) {
   return en ? n + ' min read' : n + ' 分钟阅读'
 }
 
-export const blogSections = ['research','tech','daily'] as const
+export { CONTENT_CATEGORIES as blogSections, normalizeTags } from '../../supabase/functions/_shared/content-rules.ts'
 export function categoryNames(en:boolean):Record<string,string> {
   return {all:en?'All posts':'全部文章',research:en?'Research':'科研',tech:en?'Technical':'技术',daily:en?'Daily Life':'日常'}
+}
+
+/** IDs have already been normalized by the Markdown loader. */
+export function withFallback<T extends {id:string}>(preferred:T[],fallback:T[]){
+  const ids=new Set(preferred.map(p=>p.id))
+  return [...preferred,...fallback.filter(p=>!ids.has(p.id))]
+}
+export function orderedPosts<T extends {id:string}>(posts:T[],ids:string[]){
+  const byId=new Map(posts.map(p=>[p.id.toLowerCase(),p]))
+  return ids.map(id=>byId.get(id.toLowerCase())).filter((post):post is T=>!!post)
+}
+export function articleNeighbors(posts:{id:string;data:{title:string;category?:string}}[],id:string,en:boolean){
+  const category=posts.find(p=>p.id===id)?.data.category
+  const peers=category?posts.filter(p=>p.data.category===category):posts
+  const i=peers.findIndex(p=>p.id===id)
+  return i<0?[]:[{post:peers[i-1],direction:'prev'},{post:peers[i+1],direction:'next'}]
+    .filter(x=>x.post).map(x=>({title:x.post.data.title,href:(en?'/en':'')+'/blog/'+x.post.id,direction:x.direction}))
 }

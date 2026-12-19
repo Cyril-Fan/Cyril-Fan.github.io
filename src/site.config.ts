@@ -1,3 +1,4 @@
+import { BLOG_PAGE_SIZE } from '../supabase/functions/_shared/content-rules'
 import type { CardListData, Config, IntegrationUserConfig, ThemeUserConfig } from './types'
 import profile from './data/profile.json'
 
@@ -70,7 +71,7 @@ export const theme: ThemeUserConfig = {
   content: {
     externalLinksContent: ' ↗',
     /** Blog page size for pagination (optional) */
-    blogPageSize: 15,
+    blogPageSize: BLOG_PAGE_SIZE,
     externalLinkArrow: true, // show external link arrow
     // Currently support weibo, x, bluesky
     share: ['weibo', 'x', 'bluesky']

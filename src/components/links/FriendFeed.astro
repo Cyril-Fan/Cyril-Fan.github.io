@@ -1,11 +1,12 @@
 ---
 import snapshot from '@/assets/friend-feeds.json'
 import links from '@/public/links.json'
+import { matchesSubscription } from '../../lib/friend-feed-client'
 interface Article { title: string; link: string; date: string; source: string }
-interface Feed { source: string; status: string; lastSuccessAt?: string | null; articles: Article[] }
+interface Feed { source: string; feed?: string; status: string; lastSuccessAt?: string | null; articles: Article[] }
 const en = Astro.currentLocale === 'en'
 const friends = links.friends.flatMap(group => group.link_list)
-const feeds = snapshot.feeds as Feed[]
+const feeds = (snapshot.feeds as Feed[]).filter(feed => friends.some(friend => matchesSubscription(friend, feed)))
 const articles = feeds.flatMap(feed => feed.articles).sort((a,b) => b.date.localeCompare(a.date) || a.link.localeCompare(b.link))
 const sourceMap = new Map(friends.map(friend => [friend.link, friend]))
 const readable = feeds.filter(feed => feed.status === 'ok').length

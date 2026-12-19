@@ -1,12 +1,16 @@
 import { COMMENT_AUTH_EVENT, getCommentClient } from './comment-auth'
 import { articleMarkdown } from './article-markdown'
-import { sortPosts, categoryNames } from './blog-presentation'
+import { sortFriends } from './friends'
+import { loadMediaIndex } from './content-media'
+import { comparison, publicationIssue, submissionFor } from './content-publish'
+import { ArticleIndex, articleId, previewLinks } from './content-preview'
+import { categoryNames, normalizeTags } from './blog-presentation'
 import { enhanceArticle } from './article-interactions'
 import { encodeCMSImage } from './cms-image'
-import { splitCopy, joinCopy, LocalContentStore, markCommitted, discardLocalFile, reconcileCompletedCopies, workspaceLock, mediaUseLock, imageUsedInCopies, type Workspace, type LocalFile } from './content-local'
+import { splitCopy, joinCopy, LocalContentStore, markCommitted, discardLocalFile, removeInactiveCopy, reconcileCompletedCopies, workspaceLock, mediaUseLock, imageUsedInCopies, type Workspace, type LocalFile } from './content-local'
 import { educationFields } from './profile-education'
-import { REPOSITORY, PROFILE, ACADEMIC, LINKS, CONTENT_CATEGORIES, contentCategory, fileReferences, pathKind, publicImage, imageRepositoryPath, replaceImageReferences, readArticle, writeArticle, newArticle, encodeBase64, decodeBase64, gitBlobHash, type Entry } from '../../supabase/functions/_shared/git-content'
-import { jsonFields, friendFields, articleFields, collectionFields, type Field } from './content-fields'
+import { REPOSITORY, PROFILE, ACADEMIC, LINKS, ARTICLE_LIMITS, folderCategory, CONTENT_CATEGORIES, contentCategory, fileReferences, pathKind, publicImage, imageRepositoryPath, replaceImageReferences, readArticle, writeArticle, newArticle, encodeBase64, decodeBase64, gitBlobHash, type Entry } from '../../supabase/functions/_shared/git-content'
+import { optionLabel, jsonFields, friendFields, articleFields, collectionFields, type Field } from './content-fields'
 
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',className='')=>{const n=document.createElement(tag);n.textContent=text;n.className=className;return n}
 const clone=<T>(x:T):T=>structuredClone(x)
@@ -22,6 +26,8 @@ export class ContentEditor extends HTMLElement{
   private entries:Entry[]=[]
   private referenceCache=new Map<string,string[]>()
   private remote=new Map<string,Remote>()
+  private articles=new ArticleIndex()
+  private translation?:Remote
   private current=''
   private view='profile'
   private category=''
@@ -102,7 +108,7 @@ export class ContentEditor extends HTMLElement{
     this.epoch++;this.owner='';this.store?.close();this.store=undefined;this.space=undefined
     this.dialogCancel?.();this.q<HTMLDialogElement>('dialog').close();this.q('[data-dialog]').replaceChildren()
     this.q('[data-shell]').hidden=true;this.q('[data-gate]').hidden=false;this.q('[data-list]').replaceChildren();this.q('[data-editor]').replaceChildren();this.q('[data-submission]').replaceChildren()
-    this.referenceCache.clear();this.remote.clear();this.entries=[];this.current='';this.busy=false;this.notice('')
+    this.referenceCache.clear();this.remote.clear();this.articles.clear();this.translation=undefined;this.entries=[];this.current='';this.busy=false;this.notice('')
     this.resetTools()
     for(const u of this.blobUrls.values())URL.revokeObjectURL(u);this.blobUrls.clear()
     clearTimeout(this.previewTimer);clearTimeout(this.statusTimer);this.previewGeneration++
@@ -165,6 +171,10 @@ export class ContentEditor extends HTMLElement{
       else if(copies.length)this.notice(this.t('发现之前的本地副本。点击“恢复本地副本”选择恢复；不会自动覆盖 GitHub。','Local copies found. Choose Restore local copy; GitHub is unchanged.'))
     }catch(error){if(this.epoch===epoch)this.notice(this.t('暂时无法检查旧副本，所有本地内容均已保留。','Old copies could not be checked; all local content is preserved.'),true)}finally{this.cleanupRunning=false}
   }
+  private loadCategory(category:string){
+    return this.loadTextFiles(this.entries.filter(e=>
+      (e.kind==='post'||e.kind==='collection')&&(!folderCategory(e.path)||folderCategory(e.path)===category)))
+  }
   private async loadTextFiles(entries=this.entries){
     const missing=entries.filter(e=>e.kind!=='media'&&this.remote.get(e.path)?.sha!==e.sha)
     for(let i=0;i<missing.length;i+=40){
@@ -178,35 +188,53 @@ export class ContentEditor extends HTMLElement{
   // Cache the expensive reference scan only for the exact Git revision.
   // The publishing service independently checks deletions against the new tree.
   private async references(path:string){
+    if(!this.referenceCache.size){
+      const head=this.head,index=await loadMediaIndex(head)
+      if(index&&this.head===head)for(const [file,refs] of Object.entries(index)){
+        if(Array.isArray(refs))this.referenceCache.set(file,refs)
+      }
+    }
     const cached=this.referenceCache.get(path)
     if(cached){
       const snapshot=await this.call('list')
-      if(snapshot.head===this.head)return {references:cached}
+      if(snapshot.head===this.head&&this.referenceCache.get(path)===cached)return {references:cached}
     }
     const result=await this.call('references',{path})
+    if(result.head&&result.head!==this.head)throw new Error(this.t('文件有更新，请重新读取 GitHub。','Files changed. Reload GitHub.'))
     if(result.head===this.head)this.referenceCache.set(path,result.references)
     return result
   }
   private async refresh(){
-    if(!this.owner||!await this.persist())return
+    if(!this.owner||!await this.persist())return false
     const snapshot=await this.call('list')
     this.entries=snapshot.entries;this.head=snapshot.head;this.referenceCache.clear()
     for(const [path,f] of this.remote)if(!this.entries.some(e=>e.path===path&&e.sha===f.sha))this.remote.delete(path)
-    if(this.view==='blog')await this.loadTextFiles()
+    if(this.view==='blog'&&this.category)await this.loadCategory(this.category)
     if(this.view==='media')await this.loadTextFiles(this.entries.filter(e=>e.path===PROFILE||e.path===LINKS))
     this.renderList();if(this.view==='media')await this.mediaLibrary();else if(this.current)await this.open(this.current);this.notice(this.t('已重新读取 GitHub；本地修改仍保留。','GitHub refreshed. Local edits are preserved.'))
+    return true
   }
-  private file(path=this.current):LocalFile|Remote|undefined{return this.space?.files.find(f=>f.path===path)||this.remote.get(path)}
+  private file(path=this.current):LocalFile|Remote|undefined{return this.space?.files.find(f=>f.path===path)||this.remote.get(path)||(this.translation?.path===path?this.translation:undefined)}
   private edit(path:string,content:string|null,encoding:'utf-8'|'base64'='utf-8'){
     if(!this.space)return
     let f=this.space.files.find(f=>f.path===path)
+    const wasListed=!!f,oldLabel=wasListed&&this.view==='blog'?this.label(path):''
     if(!f){const base=this.remote.get(path);f={path,baseSha:base?.sha||this.entries.find(e=>e.path===path)?.sha||null,baseText:base?.content??null,content,encoding,revision:0};this.space.files.push(f)}
     f.content=content;f.encoding=encoding;f.revision++;this.space.updated=new Date().toISOString()
     if(encoding!=='base64'&&content)for(const image of this.space.files){
       if(image.encoding==='base64'&&!image.baseSha&&image.content&&fileReferences(content,image.path,path))image.mediaOwners=[...new Set([...(image.mediaOwners||[]),path])]
     }
+    const pending=this.space.submission?.changes.some(c=>c.path===path)
+    const reverted=!!f.baseSha&&content!==null&&encoding!=='base64'&&content===f.baseText&&!pending&&
+      !this.space.files.some(x=>x.autoRemovedBy===path||x.mediaOwners?.includes(path))
+    if(reverted)this.space.files=this.space.files.filter(x=>x!==f)
+    if(this.translation?.path===path){this.translation=undefined;this.querySelector('[data-prefill]')?.remove()}
     if(path===this.current){const heading=this.querySelector('.cms-editor-head h2');if(heading)heading.textContent=this.label(path)}
-    void this.persist();this.updateStatus();this.renderList();this.dispatchEvent(new CustomEvent('content-preview-change',{detail:{path}}))
+    const saved=this.persist()
+    this.updateStatus()
+    if(this.view==='blog'&&(!wasListed||reverted||content===null||oldLabel!==this.label(path)))this.renderList()
+    this.dispatchEvent(new CustomEvent('content-preview-change',{detail:{path}}))
+    return saved
   }
   private async persist(){
     if(!this.space)return
@@ -215,7 +243,7 @@ export class ContentEditor extends HTMLElement{
     if(!store){this.q('[data-save]').textContent=this.t('未能暂存，请导出副本','Not saved locally — export a copy');return false}
     this.q('[data-save]').textContent=this.t('正在本地暂存…','Saving locally…')
     this.saving=this.saving.catch(()=>{}).then(()=>!snapshot.files.length&&(!snapshot.submission||snapshot.submission.state==='live')?store.remove(snapshot.id):store.save(snapshot))
-    try{const pending=this.saving;await pending;if(epoch===this.epoch&&this.saving===pending){this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()}return true}catch{if(epoch===this.epoch){this.q('[data-save]').textContent=this.t('本地暂存失败','Local save failed');this.notice(this.t('浏览器存储已满或不可用；请导出修改，不要关闭页面。','Storage unavailable or full. Export your edits before closing.'),true)}return false}
+    try{const pending=this.saving;await pending;if(epoch===this.epoch&&this.saving===pending){this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()}return epoch===this.epoch}catch{if(epoch===this.epoch){this.q('[data-save]').textContent=this.t('本地暂存失败','Local save failed');this.notice(this.t('浏览器存储已满或不可用；请导出修改，不要关闭页面。','Storage unavailable or full. Export your edits before closing.'),true)}return false}
   }
   private updateStatus(){
     const count=this.space?.files.length||0
@@ -223,25 +251,25 @@ export class ContentEditor extends HTMLElement{
     this.q<HTMLButtonElement>('[data-review]').disabled=!count||this.busy
     if(!count)this.q('[data-save]').textContent=this.space?.submission?'':this.t('与 GitHub 一致','Matches GitHub')
   }
-  private label(path:string){
+  private label(path:string){return this.fileLabel(path,this.file(path)?.content)}
+  private fileLabel(path:string,content?:string|null){
     if(path===LINKS)return this.t('友链','Friends')
     if(path===PROFILE)return this.t('首页与关于','Home & About')
     if(path===ACADEMIC)return this.t('学术与项目','Academic & projects')
-    const f=this.file(path)
-    if(pathKind(path)!=='media'&&f?.content)try{return readArticle(f.content).data.title+' · '+(path.includes('index-en')?'EN':'ZH')}catch{}
+    if(pathKind(path)!=='media'&&content)try{return this.articles.read(path,content).data.title+' · '+(path.includes('index-en')?'EN':'ZH')}catch{}
     return path.split('/').pop()!
   }
   private categoryLabel(category:string){return categoryNames(this.en)[category]||category}
   private async selectView(view:string,category=''){
     const generation=++this.sectionGeneration
     try{
-      if(view==='blog'&&category)await this.loadTextFiles(this.entries.filter(e=>e.kind==='post'||e.kind==='collection'))
+      if(view==='blog'&&category)await this.loadCategory(category)
       if(view==='media')await this.loadTextFiles(this.entries.filter(e=>e.path===PROFILE||e.path===LINKS))
       if(['profile','friend','academic'].includes(view))await this.loadTextFiles(this.entries.filter(e=>e.kind===view))
     }catch(error){this.notice((error as Error).message,true);return}
     if(generation!==this.sectionGeneration)return
     this.inlinePreviewDispose?.()
-    this.view=view;this.category=category;this.current='';this.resetTools()
+    this.translation=undefined;this.view=view;this.category=category;this.current='';this.resetTools()
     this.renderList()
     if(view==='profile'||view==='academic'||view==='friend'){await this.open(view==='profile'?PROFILE:view==='academic'?ACADEMIC:LINKS);return}
     if(view==='media'){await this.mediaLibrary();return}
@@ -298,7 +326,9 @@ export class ContentEditor extends HTMLElement{
   }
   private async open(path:string){
     this.inlinePreviewDispose?.()
+    if(this.translation?.path!==path)this.translation=undefined
     this.current=path;const kind=pathKind(path)!;this.view=['post','collection'].includes(kind)?'blog':kind;if(this.view==='blog')this.category=contentCategory(path,this.file(path)?.content);this.renderList()
+    if(kind==='collection')await this.loadTextFiles(this.entries.filter(e=>e.kind==='post'))
     if(!this.file(path)){const r=await this.call('read',{paths:[path]});this.remote.set(path,r.files[0])}
     if(this.current!==path)return
     const f=this.file(path)!;if(pathKind(path)==='media'){await this.mediaLibrary(path);return}
@@ -309,11 +339,22 @@ export class ContentEditor extends HTMLElement{
     if(f.content===null){target.append(actions,el('p',this.t('此文件等待删除；发布前可以放弃修改。','This file is staged for deletion. Discard to undo before publishing.')));return}
     actions.append(this.btn(this.t('编辑原文件','Edit source'),()=>this.sourceEditor(path)))
     if(['post','collection'].includes(kind))actions.append(this.btn(this.t('全屏文章预览','Full article preview'),()=>this.fullPreview(path)))
-    if(path!==PROFILE&&path!==ACADEMIC&&path!==LINKS)actions.append(this.btn(this.t('删除文件','Delete file'),()=>this.stageDelete(path),'cms-danger'))
+    if(this.translation?.path===path){
+      const hint=el('small',this.t('修改后才会暂存英文版','Edit to save an English copy'),'cms-muted')
+      hint.dataset.prefill='';actions.append(hint)
+    }
+    if(path!==PROFILE&&path!==ACADEMIC&&path!==LINKS){
+      const remove=this.btn(this.t('删除文件','Delete file'),()=>this.stageDelete(path),'cms-danger')
+      remove.dataset.deleteFile=path
+      remove.hidden=!this.entries.some(e=>e.path===path)
+      actions.append(remove)
+    }
     else actions.append(this.btn(this.t('清空内容…','Clear content…'),()=>this.clearFixed(path)))
     if(kind==='post'&&!/index-en\.mdx?$/.test(path))actions.append(this.btn(this.t('编辑英文版','Edit English version'),async()=>{
-      const translated=path.replace(/index(\.mdx?)$/,'index-en$1')
-      if(!this.file(translated)&&!this.entries.some(e=>e.path===translated))this.edit(translated,writeArticle(this.file(path)!.content!,{language:'en'}))
+      const base=path.replace(/index\.mdx?$/,'index-en.')
+      const translated=[...this.space!.files,...this.entries].find(e=>e.path===base+'md'||e.path===base+'mdx')?.path||base+path.split('.').pop()
+      if(!this.file(translated)&&!this.entries.some(e=>e.path===translated))
+        this.translation={path:translated,sha:null,content:writeArticle(this.file(path)!.content!,{language:'en'})}
       await this.open(translated)
     }))
     target.append(actions)
@@ -330,6 +371,7 @@ export class ContentEditor extends HTMLElement{
     let copies:Workspace[]|null=null
     try{await this.saving;if(this.store)copies=await this.store.list()}catch{ /* Keep images if another copy cannot be inspected. */ }
     if(this.epoch!==epoch||this.space!==space)return
+    if(this.translation?.path===path)this.translation=undefined
     if(this.busy||space.files.find(f=>f.path===path)!==file||file?.revision!==revision){this.notice(this.t('内容刚刚发生变化，请重新确认放弃。','Content changed while checking. Please confirm discard again.'),true);return}
     const result=discardLocalFile(space,path,[...this.remote.values()].map(f=>({...f,baseSha:f.sha})),new Set(this.entries.map(e=>e.path)),copies)
     if(result.blocked){this.notice(this.t('图片仍被内容、其他副本或提交任务使用，或暂时无法核对引用，已保留。','Image retained: it is used by content, another copy or a submission, or references could not be checked.'),true);return}
@@ -386,7 +428,7 @@ export class ContentEditor extends HTMLElement{
       const input=f.type==='textarea'?el('textarea'):f.type==='select'?el('select'):el('input')
       input.id=id;input.name=prefix+f.key;label.htmlFor=id
       if(input instanceof HTMLTextAreaElement&&prefix.endsWith('education.'))input.rows=3
-      if(input instanceof HTMLSelectElement)for(const option of f.options||[]){const o=el('option',option||'—');o.value=option;input.append(o)}
+      if(input instanceof HTMLSelectElement)for(const option of f.options||[]){const o=el('option',optionLabel(option,this.en));o.value=option;input.append(o)}
       if(input instanceof HTMLInputElement)input.type=f.type==='checkbox'?'checkbox':f.type==='date'?'date':f.type==='number'?'number':'text'
       if(f.type==='checkbox')(input as HTMLInputElement).checked=value[f.key]===true
       else input.value=value[f.key]??''
@@ -398,6 +440,16 @@ export class ContentEditor extends HTMLElement{
         if(f.type==='image')void showImage()
       })
       label.append(input)
+      if(!prefix&&pathKind(this.current)==='post'&&(f.key==='title'||f.key==='description')){
+        const limit=ARTICLE_LIMITS[f.key],counter=el('small','','cms-muted')
+        const count=()=>{
+          const left=limit-input.value.length
+          counter.hidden=left>10
+          counter.textContent=left>=0?this.t('还可输入 '+left+' 字',left+' characters left'):this.t('超出 '+(-left)+' 字',(-left)+' characters over')
+          input.setAttribute('aria-invalid',String(left<0))
+        }
+        input.addEventListener('input',count);count();label.append(counter)
+      }
       let showImage=async()=>{}
       if(f.type==='image'){
         const image=el('img');image.alt=title;image.className='cms-field-image';image.hidden=!value[f.key]
@@ -419,7 +471,7 @@ export class ContentEditor extends HTMLElement{
     if(path===LINKS){
       for(const group of data.friends){
         const rows=el('div','','cms-form');target.append(rows)
-        const render=()=>{rows.replaceChildren();group.link_list.sort((a:any,b:any)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));group.link_list.forEach((f:any,i:number)=>{
+        const render=()=>{rows.replaceChildren();group.link_list=sortFriends(group.link_list);group.link_list.forEach((f:any,i:number)=>{
           const section=el('details'),summary=el('summary',f.name||this.t('新友链','New friend'));section.append(summary,this.form(friendFields,f,()=>{changed();summary.textContent=f.name||this.t('新友链','New friend')},'friend.'+i+'.'))
           const footer=el('div','','cms-row-footer');footer.append(this.btn(this.t('删除这条友链','Delete this friend'),async()=>{if(await this.confirm(this.t('删除友链？','Delete friend?'),[f.name,f.link,path])){group.link_list.splice(i,1);changed();render()}},'cms-danger'));section.append(footer);rows.append(section)
         })};render()
@@ -441,18 +493,18 @@ export class ContentEditor extends HTMLElement{
       for(const k of ['source','pixivLink'])if(!updates[k])updates[k]=undefined
       this.edit(path,writeArticle(this.file(path)!.content!,updates))
     }
-    info.append(this.form(pathKind(path)==='post'?articleFields.filter(f=>f.key!=='category'||!/^src\/content\/blogs\/(research|tech|daily)\//.test(path)):collectionFields.filter(f=>f.key!=='bloglist'),form,metadataChange));target.append(info)
+    info.append(this.form(pathKind(path)==='post'?articleFields.filter(f=>f.key!=='category'||!folderCategory(path)):collectionFields.filter(f=>f.key!=='bloglist'),form,metadataChange));target.append(info)
     if(pathKind(path)==='collection')target.append(this.collectionPicker(form,metadataChange))
     target.append(this.markdownArea(parsed.body,text=>this.edit(path,writeArticle(this.file(path)!.content!,{},text)),path))
   }
-  private availableArticles(){
-    const paths=[...new Set([...this.entries.map(e=>e.path),...this.space?.files.map(f=>f.path)||[]])].filter(p=>pathKind(p)==='post'&&!/index-en\.mdx?$/.test(p)&&this.file(p)?.content)
-    return sortPosts(paths.map(path=>{const data=readArticle(this.file(path)!.content!).data,id=path.replace(/^src\/content\/blogs\//,'').replace(/\/index\.mdx?$/,'');return {id,path,data,title:String(data.title||id),draft:!!data.draft,category:data.category}}))
+  private availableArticles(en=this.en,picker=false){
+    const files=new Map([...this.remote.values(),...this.space?.files||[]].map(f=>[f.path,f.content]))
+    return this.articles.list(files,en,picker)
   }
   private collectionPicker(form:any,changed:()=>void){
     const box=el('section','','cms-collection-picker'),selected=el('ol'),available=el('div'),search=el('input');search.type='search';search.placeholder=this.t('搜索文章标题或目录','Search titles or folders');search.setAttribute('aria-label',search.placeholder)
     box.append(el('h3',this.t('合集文章与顺序','Articles and order')),el('p',this.t('勾选文章加入合集，用上下按钮排序；移除只影响合集，不删除文章。','Select articles, then reorder them. Removing an item does not delete the article.'),'cms-hint'),selected,search,available)
-    const posts=this.availableArticles(),render=()=>{
+    const posts=this.availableArticles(this.en,true),render=()=>{
       selected.replaceChildren();available.replaceChildren()
       form.bloglist.forEach((id:string,i:number)=>{
         const post=posts.find(p=>p.id===id),row=el('li','','cms-collection-row'),controls=el('div','','cms-inline')
@@ -468,7 +520,7 @@ export class ContentEditor extends HTMLElement{
   private async fullPreview(path:string){
     const body=this.dialog(this.t('全屏文章预览','Full article preview'));this.q('dialog').classList.add('cms-dialog-preview')
     this.dialogPreviewDispose=this.mountArticlePreview(body,path,false)
-    this.q('dialog').addEventListener('close',()=>this.dialogPreviewDispose?.(),{once:true})
+    this.q('dialog').addEventListener('close',()=>{this.dialogPreviewDispose?.();this.dispatchEvent(new CustomEvent('content-preview-change'))},{once:true})
   }
   private mountArticlePreview(container:HTMLElement,path:string,compact:boolean){
     const epoch=this.epoch,controller=new AbortController(),tools=el('div','','cms-preview-controls'),frame=el('iframe'),status=el('p',this.t('正在载入文章预览…','Loading article preview…'),'cms-preview-state')
@@ -476,23 +528,23 @@ export class ContentEditor extends HTMLElement{
     const en=el('select');en.setAttribute('aria-label',this.t('预览界面语言','Preview interface language'));for(const [value,label]of [['zh','中文界面'],['en','English UI']]){const o=el('option',label);o.value=value;en.append(o)}en.value=/index-en\.mdx?$/.test(path)?'en':this.en?'en':'zh'
     let generation=0,timer:number|undefined,timeout:number|undefined,ready=false
     const send=async()=>{
-      if(controller.signal.aborted||!frame.isConnected)return
+      if(controller.signal.aborted||!frame.isConnected||compact&&(container.closest('.content-compose')?.getAttribute('data-mode')==='edit'||this.q<HTMLDialogElement>('dialog').open))return
       const revision=++generation,f=this.file(path);if(!f?.content)return
-      const kind=pathKind(path),english=en.value==='en',parsed=kind==='academic'?{data:JSON.parse(f.content)[english?'en':'zh'],body:''}:readArticle(f.content),data=clone(parsed.data),images:Record<string,string>={}
-      const sample=el('div');sample.innerHTML=articleMarkdown(parsed.body,english)
-      for(const img of sample.querySelectorAll('img')){const src=img.getAttribute('src')||'';try{images[src]=await this.imageUrl(src)}catch{}}
+      const kind=pathKind(path),english=en.value==='en',parsed=this.articles.read(path,f.content),data=clone(parsed.data),images:Record<string,string>={}
+      const sample=el('template');if(parsed.body.includes('![')||parsed.body.includes('<img'))sample.innerHTML=articleMarkdown(parsed.body,english)
+      for(const img of sample.content.querySelectorAll('img')){const src=img.getAttribute('src')||'';try{images[src]=await this.imageUrl(src)}catch{}}
       if(data.heroImage?.src)data.heroImage.src=await this.imageUrl(data.heroImage.src)
-      if(kind==='academic')for(const item of [...data.publications,...data.projects])if(item.image)item.image=await this.imageUrl(item.image)
+      const id=articleId(path),prefix=english?'/en':''
+      const {neighbors,collectionPosts}=previewLinks(this.availableArticles(english),id,english,kind==='collection'?data.bloglist||[]:undefined)
+      for(const post of collectionPosts)if(post.heroImage?.src){
+        try{post.heroImage={...post.heroImage,src:await this.imageUrl(post.heroImage.src,post.path)}}catch{post.heroImage=undefined}
+      }
       if(revision!==generation||epoch!==this.epoch||!frame.isConnected||controller.signal.aborted)return
-      const id=path.replace(/^src\/content\/(blogs|collection)\//,'').replace(/\/index(?:-en)?\.mdx?$|\.mdx?$/,''),prefix=english?'/en':'',articles=this.availableArticles()
-      const collectionPosts=(data.bloglist||[]).map((id:string)=>{const p=articles.find(p=>p.id===id);return {title:p?.title||id,href:prefix+'/blog/'+id}})
-      const peers=articles.filter(p=>!p.draft&&(!data.category||p.category===data.category)),index=peers.findIndex(p=>p.id===id)
-      const neighbors=index<0?[]:[{post:peers[index-1],direction:'prev'},{post:peers[index+1],direction:'next'}].filter(x=>x.post).map(x=>({title:x.post.title,href:prefix+'/blog/'+x.post.id,direction:x.direction}))
-      if(data.tags)data.tags=[...new Set(data.tags.map((tag:string)=>tag.toLowerCase()))]
+      if(data.tags)data.tags=normalizeTags(data.tags)
       if(kind==='collection'&&english){data.title=data.title_en||data.title;data.description=data.description_en||data.description}
       frame.contentWindow?.postMessage({type:'cyril-local-preview',kind,data,body:parsed.body,en:english,compact,fallback:kind==='post'&&english&&!/index-en\.mdx?$/.test(path),images,collectionPosts,neighbors,url:'https://cyril-fan.top'+prefix+'/'+(kind==='collection'?'collection/':'blog/')+id,dark:document.documentElement.classList.contains('dark')},location.origin)
     }
-    const update=()=>void send().catch(error=>{status.textContent=this.t('预览暂不可用：','Preview unavailable: ')+error.message})
+    const update=()=>void send().catch(error=>{status.hidden=false;status.textContent=this.t('预览暂不可用：','Preview unavailable: ')+error.message})
     const schedule=()=>{clearTimeout(timer);timer=window.setTimeout(update,180)}
     const load=()=>{ready=false;status.hidden=false;frame.style.visibility='hidden';status.textContent=this.t('正在载入文章预览…','Loading article preview…');clearTimeout(timeout);frame.src=(en.value==='en'?'/en':'')+'/admin/preview/';timeout=window.setTimeout(()=>{if(!ready)status.textContent=this.t('预览加载较慢，编辑内容已保留。可点击“重载预览”。','Preview is taking longer. Your edits are safe; try Reload preview.')},10000)}
     frame.onload=update;en.onchange=load
@@ -527,11 +579,18 @@ export class ContentEditor extends HTMLElement{
     for(const [label,before,after,sample]of commands)tools.append(this.btn(label,()=>insert(before,after,sample)))
     tools.append(this.btn(this.t('图片','Image'),()=>this.imagePicker(path=>insert('\n![',']('+path+')\n\n*'+this.t('图片说明','Caption')+'*\n',this.t('替代文字','Alt text')))))
     const examples=el('details','','cms-examples');examples.append(el('summary',this.t('语法与示例','Syntax & examples')),el('p',this.t('支持 Markdown、GFM 表格/任务/脚注、数学公式，以及 :::note / tip / caution / danger、:::details、:::steps。MDX 仅支持不含脚本的静态 Aside、Collapse、Spoiler、Steps；不执行 import、表达式或事件属性。','Markdown, GFM tables/tasks/footnotes, math, :::note / tip / caution / danger, :::details and :::steps. MDX accepts static Aside, Collapse, Spoiler and Steps only; imports, expressions and event handlers do not execute.')))
-    const setMode=(mode:string)=>{wrap.dataset.mode=mode;tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))}
+    let mounted=false
+    const setMode=(mode:string)=>{
+      wrap.dataset.mode=mode
+      if(articlePath&&mode!=='edit'){
+        if(!mounted){this.inlinePreviewDispose=this.mountArticlePreview(preview,articlePath,true);mounted=true}
+        else this.dispatchEvent(new CustomEvent('content-preview-change'))
+      }
+      tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))}
     for(const [mode,label]of [['edit',this.t('编辑','Edit')],['preview',articlePath?this.t('文章预览','Article preview'):this.t('预览','Preview')],['split',this.t('并排','Split')]]){const b=this.btn(label,()=>setMode(mode));b.dataset.mode=mode;tabs.append(b)}
     setMode(window.innerWidth<768?'edit':'split')
     area.addEventListener('input',()=>{change(area.value);clearTimeout(this.previewTimer);this.previewTimer=window.setTimeout(render,180)})
-    if(articlePath){preview.className='cms-md-preview cms-article-preview';preview.setAttribute('aria-label',this.t('文章整体预览','Full article preview'));this.inlinePreviewDispose=this.mountArticlePreview(preview,articlePath,true)}
+    if(articlePath){preview.className='cms-md-preview cms-article-preview';preview.setAttribute('aria-label',this.t('文章整体预览','Full article preview'))}
     // Only the gap is draggable. Single-pane and mobile layouts ignore it.
     const divider=el('div','','cms-divider')
     divider.tabIndex=0
@@ -586,7 +645,8 @@ export class ContentEditor extends HTMLElement{
       const name=slug.value.trim()
       if(!/^[a-z0-9][a-z0-9-]{0,99}$/.test(name)){error.textContent=this.t('请填写有效的文件夹名。','Enter a valid folder name.');slug.focus();return}
       const path='src/content/'+(kind==='post'?'blogs':'collection')+'/'+category+'/'+name+'/index.md'
-      if(this.entries.some(e=>e.path===path)||this.space?.files.some(f=>f.path===path)){error.textContent=this.t('此目录中已有同名内容。','This folder name already exists.');return}
+      const sameFolder=(f:{path:string})=>f.path.replace(/\.mdx$/,'.md')===path
+      if(this.entries.some(sameFolder)||this.space?.files.some(sameFolder)){error.textContent=this.t('此目录中已有同名内容。','This folder name already exists.');return}
       this.edit(path,kind==='collection'?'---\ntitle: '+name+'\ncategory: '+category+'\nbloglist: []\n---\n':newArticle('zh',category))
       this.q<HTMLDialogElement>('dialog').close();await this.open(path)
     },'cms-primary'))
@@ -617,6 +677,8 @@ export class ContentEditor extends HTMLElement{
       const data=JSON.parse(profile.content);this.migrateProfileCopy(data)
       const migrated=JSON.stringify(data,null,2)+'\n';if(migrated!==profile.content)this.edit(PROFILE,migrated)
     }
+    if(!space.files.some(f=>f.autoRemovedFor||f.mediaOwners?.includes(PROFILE))&&
+       (!profile?.baseText||!profile.content||JSON.parse(profile.baseText).avatar===JSON.parse(profile.content).avatar))return true
     const before=JSON.stringify(space.files),protection=await this.mediaProtection()
     const valid=()=>this.space===space&&this.epoch===epoch&&JSON.stringify(space.files)===before
     const effective=()=>new Map<string,Remote|LocalFile>([...this.remote,...space.files.map(f=>[f.path,f] as const)])
@@ -646,12 +708,12 @@ export class ContentEditor extends HTMLElement{
       if(!result.blocked)space.files=result.files
     }
     if(candidates.size>allowed.size)this.notice(this.t('仍被引用、其他副本或活跃窗口可能使用的旧图已保留。','Old images needed by content, local copies or active windows are retained.'))
-    await this.persist();this.updateStatus()
+    this.updateStatus();return this.persist()
   }
   private async review(){
     if(this.busy||!this.space?.files.length)return
     if(this.space.submission&&!['live','build-failed','committed'].includes(this.space.submission.state)){this.notice(this.t('上一提交的结果还未确定，请先重试同一提交。','Resolve the pending submission with Retry before creating another.'),true);return}
-    await this.prepareAvatarChanges()
+    if(!await this.prepareAvatarChanges()||!this.space.files.length)return
     const body=this.dialog(this.t('检查要发布的文件','Review selected files')),selected=new Set<string>()
     const files=this.space.files,docs=files.filter(f=>f.encoding!=='base64')
     const inputs=new Map<string,HTMLInputElement>()
@@ -661,6 +723,7 @@ export class ContentEditor extends HTMLElement{
       if(pathKind(f.path)!=='post'||!f.content)return false
       try{return readArticle(f.content).data.draft===true}catch{return true}
     }
+    const send=this.btn(this.t('提交所选修改','Submit selected changes'),()=>publish(),'cms-primary')
     const syncImages=()=>{
       for(const image of files.filter(f=>f.encoding==='base64')){
         const related=owners(image),input=inputs.get(image.path)!
@@ -669,6 +732,7 @@ export class ContentEditor extends HTMLElement{
         input.disabled=!!image.content&&input.checked
         if(input.checked)selected.add(image.path);else selected.delete(image.path)
       }
+      send.disabled=!selected.size
     }
     body.append(el('p',this.t('勾选的文件会提交到公开仓库。隐藏文章的源码和图片也会公开。','Selected files go to a public repository, including the source and images of hidden posts.')))
     const row=(f:LocalFile,group:HTMLElement)=>{
@@ -678,41 +742,68 @@ export class ContentEditor extends HTMLElement{
       if(check.checked)selected.add(f.path)
       check.onchange=()=>{
         if(check.checked)selected.add(f.path);else selected.delete(f.path)
+        issue.replaceChildren()
         if(f.encoding!=='base64')syncImages()
+        send.disabled=!selected.size
       }
       const name=el('span',(f.content===null?this.t('删除','Delete'):f.baseSha?this.t('修改','Modify'):this.t('新增','Add'))+' · '+this.label(f.path))
       if(hidden(f))name.append(el('strong',this.t(' · 网站隐藏',' · Hidden on site')))
       name.append(el('small',f.path))
       label.append(check,name);group.append(label)
       if(f.encoding!=='base64'){
-        const diff=el('details');diff.append(el('summary',this.t('查看差异','Compare changes')),this.diff(f.baseText||'',f.content||''));group.append(diff)
+        const diff=el('details')
+        diff.append(el('summary',this.t('查看差异','Compare changes')))
+        diff.ontoggle=()=>{if(diff.open&&diff.childElementCount===1)diff.append(this.diff(f.baseText||'',f.content||''))}
+        group.append(diff)
       }
     }
-    for(const doc of docs){
+    const operation=(f:LocalFile)=>f.content===null?2:f.baseSha?1:0
+    for(const doc of docs.sort((a,b)=>operation(a)-operation(b))){
       const group=el('section','','cms-review-group');row(doc,group)
       for(const f of files)if(f.encoding==='base64'&&owners(f).length===1&&owners(f)[0]===doc)row(f,group)
       body.append(group)
     }
     for(const f of files)if(!inputs.has(f.path))row(f,body)
     syncImages()
-    body.append(this.btn(this.t('提交所选修改','Submit selected changes'),async()=>{
+    const issue=el('p','','cms-message cms-review-issue')
+    issue.setAttribute('role','alert');issue.dataset.error='true'
+    const publish=async()=>{
       const changes=this.space!.files.filter(f=>selected.has(f.path));if(!changes.length)return
+      for(const file of changes){
+        const problem=publicationIssue(file,this.en)
+        if(!problem)continue
+        issue.replaceChildren(el('span',this.label(file.path)+' · '+problem.message),this.btn(this.t('返回修改','Edit file'),async()=>{
+          this.q<HTMLDialogElement>('dialog').close()
+          await this.open(file.path)
+          const field=problem.key&&this.querySelector<HTMLElement>('[name="'+problem.key+'"]')
+          if(field){const details=field.closest('details');if(details)details.open=true;field.focus()}
+        }))
+        return
+      }
       for(const file of changes)if(file.content===null&&file.autoRemovedBy&&!selected.has(file.autoRemovedBy))throw new Error(this.t('旧头像删除必须与个人资料一起提交。','Submit the profile together with its old avatar removal.'))
       for(const file of changes)if(file.content&&file.encoding!=='base64')for(const image of this.space!.files)if(image.content&&image.encoding==='base64'&&!image.baseSha&&fileReferences(file.content,image.path,file.path)&&!selected.has(image.path))throw new Error(this.t('请一并勾选引用的新图片：','Also select the referenced new image: ')+image.path)
-      this.space!.submission={requestId:crypto.randomUUID(),baseHead:this.head,changes:changes.map(({path,baseSha,content,encoding})=>({path,baseSha,content,encoding})),revisions:Object.fromEntries(changes.map(f=>[f.path,f.revision])),state:'sending'}
-      if(!await this.persist())return
+      const space=this.space!,previous=space.submission
+      space.submission=submissionFor(changes,this.head,crypto.randomUUID())
+      if(!await this.persist()){
+        if(this.space===space){
+          space.submission=previous
+          this.q<HTMLDialogElement>('dialog').close()
+          this.renderSubmission()
+        }
+        return
+      }
+      if(this.space!==space)return
       this.q<HTMLDialogElement>('dialog').close();await this.submit()
-    },'cms-primary'))
+    }
+    const footer=el('div','','cms-dialog-actions');footer.append(issue,send);body.append(footer)
   }
   private diff(before:string,after:string){
-    const box=el('div','','cms-diff'),left=before.split('\n'),right=after.split('\n')
-    let start=0,end=0
-    while(start<Math.min(left.length,right.length)&&left[start]===right[start])start++
-    while(end<Math.min(left.length,right.length)-start&&left.at(-end-1)===right.at(-end-1))end++
-    for(const [title,lines] of [[this.t('GitHub 原文件','GitHub original'),left],[this.t('本地内容','Local content'),right]] as const){
-      const col=el('section'),slice=lines.slice(start,lines.length-end)
-      col.append(el('h3',title),el('pre',slice.join('\n')||'—'))
-      if(start||end){const all=el('details');all.append(el('summary',this.t('完整文件','Full file')),el('pre',lines.join('\n')));col.append(all)}
+    const box=el('div','','cms-diff'),parts=comparison(before,after)
+    for(const [i,text] of [before,after].entries()){
+      const title=i?this.t('本地内容','Local content'):this.t('GitHub 原文件','GitHub original')
+      const col=el('section')
+      col.append(el('h3',title),el('pre',parts[i]||'—'))
+      if(parts[i]!==text){const all=el('details');all.append(el('summary',this.t('完整文件','Full file')),el('pre',text));col.append(all)}
       box.append(col)
     }
     return box
@@ -754,8 +845,10 @@ export class ContentEditor extends HTMLElement{
       for(const c of sub.changes){const sha=result.files.find((f:any)=>f.path===c.path)?.sha;this.entries=this.entries.filter(e=>e.path!==c.path);if(c.content===null)this.remote.delete(c.path);else{this.remote.set(c.path,{path:c.path,sha,content:c.content,encoding:c.encoding});this.entries.push({path:c.path,sha,size:c.content.length,kind:pathKind(c.path)!,writable:true})}}
       this.releaseUnusedImageUrls()
       if(this.view==='media')void this.mediaLibrary()
+      const remove=this.querySelector<HTMLButtonElement>('[data-delete-file]')
+      if(remove)remove.hidden=!this.entries.some(e=>e.path===remove.dataset.deleteFile)
       sub.changes=[];sub.revisions={}
-      await this.persist();this.notice(this.t('已提交 GitHub，等待确认上线。你可以继续编辑，新修改会单独保留。','Committed to GitHub; awaiting deployment confirmation. You may keep editing; newer changes remain local.'));this.renderList();this.renderSubmission();void this.checkStatus()
+      if(await this.persist())this.notice(this.t('已提交 GitHub，等待确认上线。你可以继续编辑，新修改会单独保留。','Committed to GitHub; awaiting deployment confirmation. You may keep editing; newer changes remain local.'));this.renderList();this.renderSubmission();void this.checkStatus()
     }catch(e:any){
       sub.state='failed';await this.persist();this.notice(e.message||this.t('提交结果未确定，请安全重试。','Submission result unknown. Retry safely.'),true);this.renderSubmission()
       if(e.status===409&&Array.isArray(e.detail)&&e.detail[0]?.path)this.showConflicts(e.detail)
@@ -778,10 +871,13 @@ export class ContentEditor extends HTMLElement{
     const box=this.q('[data-submission]');box.replaceChildren();const sub=this.space?.submission;if(!sub)return
     const labels:Record<string,string>={sending:this.t('正在提交…','Submitting…'),failed:this.t('失败 / 结果未确定，本地副本已保留','Failed / uncertain — local copy preserved'),committed:this.t('已提交 GitHub · 待确认上线','Committed to GitHub · awaiting deployment confirmation'),live:this.t('已发布上线','Published live'), 'build-failed':this.t('构建失败，GitHub 提交仍保留','Build failed — GitHub commit preserved')}
     box.append(el('strong',labels[sub.state]||sub.state))
-    if(sub.commitSha){const a=el('a',this.t('查看 GitHub 提交','View commit'));a.href='https://github.com/'+REPOSITORY+'/commit/'+sub.commitSha;a.target='_blank';a.rel='noopener';box.append(a,this.btn(this.t('刷新上线状态','Refresh deployment'),()=>this.checkStatus()))}
+    if(sub.commitSha){const a=el('a',this.t('查看 GitHub 提交','View commit'));a.href='https://github.com/'+REPOSITORY+'/commit/'+sub.commitSha;a.target='_blank';a.rel='noopener';box.append(a);if(sub.state!=='live')box.append(this.btn(this.t('刷新上线状态','Refresh deployment'),()=>this.checkStatus()))}
     if(sub.state==='failed')box.append(this.btn(this.t('安全重试同一提交','Retry same submission'),()=>this.submit()),this.btn(this.t('返回修改清单','Back to local changes'),async()=>{
       if(!await this.confirm(this.t('结束本次提交请求？','End this submission request?'),[this.t('先重新读取 GitHub，保留所有本地修改。若先前提交其实成功了，下一次发布会提示版本冲突，不会覆盖。','Reload GitHub and keep every local edit. If the previous request committed, the next publish detects a conflict instead of overwriting.')]))return
-      await this.refresh();this.space!.submission=undefined;await this.persist();this.renderSubmission()
+      if(!await this.refresh()||this.space?.submission!==sub)return
+      this.space.submission=undefined
+      if(!await this.persist()&&this.space)this.space.submission=sub
+      this.renderSubmission()
     }))
     if(sub.state==='build-failed'){const a=el('a',this.t('打开构建并重试','Open build / rerun'));a.href=sub.runUrl?.startsWith('https://github.com/'+REPOSITORY+'/actions/runs/')?sub.runUrl:'https://github.com/'+REPOSITORY+'/actions';a.target='_blank';a.rel='noopener';box.append(a)}
   }
@@ -789,8 +885,8 @@ export class ContentEditor extends HTMLElement{
     const sub=this.space?.submission;if(!sub?.commitSha||sub.state==='live'||this.statusChecking===sub)return
     this.statusChecking=sub
     clearTimeout(this.statusTimer)
-    try{const r=await this.call('status',{requestId:sub.requestId,commitSha:sub.commitSha});if(this.space?.submission!==sub)return;sub.state=r.state;sub.runUrl=r.deploy?.url;await this.persist();this.renderSubmission()
-      if(r.state==='live'){this.notice(this.t('已确认正式网站上线。之后的新修改仍保留在本地。','Confirmed live on the website. Newer edits remain local.'));await this.cleanCompletedCopies()}
+    try{const r=await this.call('status',{requestId:sub.requestId,commitSha:sub.commitSha});if(this.space?.submission!==sub)return;sub.state=r.state;sub.runUrl=r.deploy?.url;const saved=await this.persist();this.renderSubmission()
+      if(saved&&r.state==='live'){this.notice(this.t('已确认正式网站上线。之后的新修改仍保留在本地。','Confirmed live on the website. Newer edits remain local.'));await this.cleanCompletedCopies()}
     }catch(e){if(this.space?.submission===sub)this.notice(this.t('暂时无法确认上线，保留当前任务；联网或返回此页后继续检查。','Deployment could not be confirmed. Task kept; checks resume online or on return.'),true)}
     finally{if(this.statusChecking===sub)this.statusChecking=undefined;if(this.space?.submission===sub&&sub.state==='committed')this.statusTimer=window.setTimeout(()=>{if(!document.hidden)void this.checkStatus()},30000)}
   }
@@ -805,9 +901,11 @@ export class ContentEditor extends HTMLElement{
     if(!await this.persist())return false
     if(!unchanged()){this.notice(this.t('保存期间有新修改，已保留当前编辑，请重新操作。','New edits arrived while saving. Current edits kept; try again.'),true);return false}
     const next={...clone(source),id:crypto.randomUUID(),owner:this.owner,repository:REPOSITORY,updated:new Date().toISOString()}
+    // A restored copy has no request in flight. Only retry on an explicit click.
+    if(next.submission?.state==='sending')next.submission.state=next.submission.commitSha?'committed':'failed'
     try{await store.save(next)}catch{this.notice(this.t('副本保存失败，未切换；当前编辑仍保留。请导出备份或释放浏览器空间后重试。','Copy could not be saved. Current edits kept without switching. Export a backup or free browser storage and retry.'),true);return false}
     if(!unchanged()){this.notice(this.t('保存期间有新修改，未切换；导入或恢复的副本也已保留。','New edits arrived while saving. No switch; the imported/restored copy is also preserved.'),true);return false}
-    this.space=next;this.holdWorkspace();this.releaseUnusedImageUrls();this.resetTools()
+    this.space=next;this.translation=undefined;this.holdWorkspace();this.releaseUnusedImageUrls();this.resetTools()
     this.q<HTMLDialogElement>('dialog').close();this.renderList();this.renderSubmission()
     this.q('[data-save]').textContent=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted');this.updateStatus()
     if(next.files[0])await this.open(next.files[0].path);else await this.selectView(this.view,this.category)
@@ -819,14 +917,25 @@ export class ContentEditor extends HTMLElement{
     await this.cleanCompletedCopies()
     const body=this.dialog(this.t('恢复本地副本','Restore local copy')),spaces=await this.store.list()
     body.append(el('p',this.t('各窗口使用独立副本。恢复会复制到本窗口，不覆盖其他窗口或 GitHub；废弃副本可单独移除。','Each tab has an independent copy. Restore copies it into this tab, preserving other tabs and GitHub.')))
+    const held=(await navigator.locks?.query?.())?.held||[]
     const recoverable=spaces.filter(s=>s.id!==this.space?.id&&(s.files.length||s.submission))
     for(const s of recoverable){
-      const row=el('section','','cms-local-copy');row.append(el('p',new Date(s.updated).toLocaleString(this.en?'en-GB':'zh-CN',{hour12:false})),el('p',s.files.map(f=>f.path).join('\n')||this.t('仅提交状态','Submission status only')))
+      const active=held.some(l=>l.name===workspaceLock(s.owner,s.id))
+      const row=el('section','','cms-local-copy')
+      row.append(el('strong',s.files.map(f=>this.fileLabel(f.path,f.content)).join(' · ')||this.t('仅提交状态','Submission status only')),
+        el('p',new Date(s.updated).toLocaleString(this.en?'en-GB':'zh-CN',{hour12:false}),'cms-muted'))
+      if(s.files.length)row.append(el('small',s.files.map(f=>f.path).join('\n'),'cms-path'))
+      if(active)row.append(el('p',this.t('其他窗口正在编辑','In use in another tab'),'cms-muted'))
       if(s.submission)row.append(el('p',({committed:this.t('已提交 GitHub，尚未确认上线','Committed; deployment not yet confirmed'),live:this.t('已发布上线','Published live'),failed:this.t('提交失败或结果未知，保留待检查','Failed or uncertain submission; preserved'),'build-failed':this.t('构建失败，保留待处理','Build failed; preserved'),sending:this.t('提交结果待确认','Submission outcome pending')} as Record<string,string>)[s.submission.state]||this.t('状态未知，已保留','Unknown state; preserved'),'cms-muted'))
       row.append(this.btn(this.t('恢复此副本','Restore this copy'),async()=>{
         if(this.space?.files.length&&!await this.confirm(this.t('保留当前副本并切换？','Keep current copy and switch?'),[this.t('当前内容仍保存在另一个本地副本中。','Current content stays in its separate local copy.')]))return
         await this.switchLocalCopy(s)
-      }),this.btn(this.t('移除此本地副本','Remove this local copy'),async()=>{if(await this.confirm(this.t('移除本地副本？','Remove local copy?'),[s.files.map(f=>f.path).join('\n'),this.t('只影响此浏览器的这个副本。','Only this browser copy is affected.')])){await this.store!.remove(s.id);await this.recover()}}));body.append(row)
+      }))
+      if(!active&&navigator.locks)row.append(this.btn(this.t('移除此本地副本','Remove this local copy'),async()=>{if(await this.confirm(this.t('移除本地副本？','Remove local copy?'),[s.files.map(f=>f.path).join('\n'),this.t('只影响此浏览器的这个副本。','Only this browser copy is affected.')])){
+        const removed=await removeInactiveCopy(this.store!,s,navigator.locks)
+        await this.recover()
+        if(!removed)this.q('[data-dialog]').prepend(el('p',this.t('副本正在使用或已更新，已保留。','Copy in use or changed. Kept.'),'cms-muted'))
+      }}));body.append(row)
     }
     if(!recoverable.length)body.append(el('p',this.t('没有其它可恢复的副本。','No other local copies.')))
   }
@@ -854,7 +963,7 @@ export class ContentEditor extends HTMLElement{
       for(const f of data.workspace.files)if(!pathKind(f.path)||!Number.isInteger(f.revision))throw new Error('Invalid imported file')
       if(await this.switchLocalCopy(data.workspace))this.notice(this.t('已导入本地副本，尚未提交。','Imported locally; not submitted.'))
     }catch(e){this.notice((e as Error).message,true)}
-    this.q<HTMLInputElement>('[data-import]').value=''
+    finally{this.q<HTMLInputElement>('[data-import]').value=''}
   }
   private async upload(file:File){
     let bytes=new Uint8Array(await file.arrayBuffer()),ext=file.name.split('.').pop()?.toLowerCase()||''
@@ -869,7 +978,11 @@ export class ContentEditor extends HTMLElement{
     }
     if(bytes.length>8*1024*1024)throw new Error(this.t('处理后的图片超过 8 MB，请缩小后再上传。','Processed image exceeds 8 MB. Reduce its size.'))
     const hash=(await gitBlobHash(bytes)).slice(0,20),path='public/media/image-'+hash+'.'+ext
-    if(!this.entries.some(e=>e.path===path))this.edit(path,encodeBase64(bytes),'base64')
+    if(!this.entries.some(e=>e.path===path)){
+      if(!await this.edit(path,encodeBase64(bytes),'base64'))throw new Error(this.t('图片暂存失败，请导出副本后重试。','Could not save this image. Export your edits and retry.'))
+    }else if(this.file(path)?.content===null){
+      throw new Error(this.t('请先撤销这张图片的删除。','Undo the deletion of this image first.'))
+    }
     this.notice(this.t('图片已本地暂存，发布前不会上传。','Image saved locally; not uploaded until Publish.'));return publicImage(path)
   }
   private uploader(use:(path:string)=>unknown,_avatar=false){
@@ -877,9 +990,9 @@ export class ContentEditor extends HTMLElement{
     input.onchange=async()=>{const file=input.files?.[0];input.value='';if(!file)return;input.disabled=true;label.setAttribute('aria-busy','true');status.textContent=this.t('正在无损处理，请稍候…','Processing losslessly…');try{await use(await this.upload(file));status.textContent=this.t('已本地暂存','Saved locally')}catch(e){status.textContent=(e as Error).message;this.notice((e as Error).message,true)}finally{input.disabled=false;label.removeAttribute('aria-busy')}}
     label.append(input);wrap.append(label,status);return wrap
   }
-  private async imageUrl(url:string):Promise<string>{
+  private async imageUrl(url:string,from=this.current):Promise<string>{
     if(/^https:/.test(url))return url
-    const path=imageRepositoryPath(url,this.current)
+    const path=imageRepositoryPath(url,from)
     let f=this.file(path)
     if(f?.content===null)throw new Error(this.t('图片已标记删除，发布前可撤销。','Image marked for deletion; undo before publishing.'))
     // Published content-addressed images are already the exact GitHub blob.
@@ -1006,7 +1119,9 @@ export class ContentEditor extends HTMLElement{
     await this.loadTextFiles(this.entries.filter(e=>result.references.includes(e.path)))
     const body=this.dialog(this.t('替换图片与引用','Replace image and references')),selected=new Set<string>()
     body.append(el('p',this.t('勾选要更新的内容文件。程序中的固定引用不能在后台改动，原图会保留。','Select content references to update. Hard-coded application references stay unchanged and keep the original image.')))
-    for(const ref of result.references){
+    const refs=new Set<string>(result.references)
+    for(const f of this.space!.files)if(f.encoding!=='base64'&&f.content&&fileReferences(f.content,path,f.path))refs.add(f.path)
+    for(const ref of refs){
       const label=el('label','','cms-review-row'),check=el('input');check.type='checkbox';check.disabled=!pathKind(ref)||pathKind(ref)==='media';check.checked=!check.disabled;if(check.checked)selected.add(ref)
       check.onchange=()=>check.checked?selected.add(ref):selected.delete(ref);label.append(check,el('span',ref));body.append(label)
     }
@@ -1020,7 +1135,8 @@ export class ContentEditor extends HTMLElement{
       const newPath=imageRepositoryPath(replacement),remaining=result.references.filter((ref:string)=>!selected.has(ref)||fileReferences(this.file(ref)?.content||'',path,ref))
       const localRef=this.space!.files.some(f=>f.encoding!=='base64'&&f.content&&fileReferences(f.content,path,f.path))
       const cleanup=removeOld.checked&&newPath!==path&&!remaining.length&&!localRef
-      if(cleanup){this.edit(path,null,'base64');this.space!.files.find(f=>f.path===path)!.autoRemovedFor=newPath;await this.persist()}
+      if(cleanup){this.edit(path,null,'base64');this.space!.files.find(f=>f.path===path)!.autoRemovedFor=newPath}
+      if(!await this.persist())throw new Error(this.t('替换尚未暂存，请先导出副本。','Replacement not saved. Export a copy first.'))
       this.q<HTMLDialogElement>('dialog').close();this.notice(cleanup?this.t('新图、引用和无引用旧图删除已一起暂存，检查后一次发布。','New image, references and unused original deletion staged for one commit.'):this.t('新图片与引用已暂存。旧图仍有引用或未选择清理，已保留。','Replacement staged. The original was retained because references remain or cleanup was not selected.'));await this.mediaLibrary()
     }))
   }

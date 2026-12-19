@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.refresh.outputs.publish }}
+      snapshot: ${{ steps.refresh.outputs.snapshot }}
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
       PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
@@ -41,6 +42,7 @@ jobs:
       - name: Refresh data and compare with the deployed revision
         id: refresh
         run: |
+          node scripts/index-media.mjs
           npm run refresh:data
           node scripts/refresh-decision.mjs
         env:
@@ -68,3 +70,16 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+      - name: Check the public commit and data snapshot
+        env:
+          SNAPSHOT: ${{ needs.build.outputs.snapshot }}
+        run: |
+          for delay in 0 5 10 15; do
+            sleep "$delay"
+            if curl -fsS --max-time 8 "https://cyril-fan.top/data/cms-release.json?v=$GITHUB_RUN_ID-$delay" |
+              jq -e --arg commit "$GITHUB_SHA" --arg hash "$SNAPSHOT" '.deployedCommit == $commit and .snapshotHash == $hash' >/dev/null; then
+              echo "Public commit and snapshot confirmed."
+              exit 0
+            fi
+          done
+          echo "::warning::Pages deployed, public version pending confirmation. Do not resubmit."

@@ -1,5 +1,5 @@
 import { getCollection, type CollectionEntry } from 'astro:content'
-import { sortPosts } from '../lib/blog-presentation'
+import { sortPosts, orderedPosts, withFallback } from '../lib/blog-presentation'
 
 export type BlogPostEntry = CollectionEntry<'blog'> | CollectionEntry<'blogEn'>
 
@@ -23,36 +23,7 @@ export async function getBlogCollectionEn() {
     return prod ? !data.draft : true
   })
   
-  // Transform English post IDs from "anygrasp/index-en" to "anygrasp"
-  const transformedEnglishPosts = englishPosts.map(post => ({
-    ...post,
-    id: post.id.replace(/\/index-en$/, '')
-  }))
-  
-  // Get all Chinese versions
-  const chinesePosts = await getBlogCollection()
-  
-  // Create a map of English posts by their slug (folder name)
-  const englishPostSlugs = new Set(
-    transformedEnglishPosts.map(post => {
-      // Extract folder name from id: "anygrasp/index.md" -> "anygrasp"
-      const match = post.id.match(/^(.+?)\/index\.(md|mdx)$/)
-      return match ? match[1] : post.id
-    })
-  )
-  
-  // Add Chinese posts that don't have English versions
-  const fallbackPosts = (chinesePosts as any[])
-    .filter(post => {
-      // Extract folder name from id: "anygrasp/index.md" -> "anygrasp"
-      const match = post.id.match(/^(.+?)\/index\.(md|mdx)$/)
-      const slug = match ? match[1] : post.id
-      return !englishPostSlugs.has(slug)
-    })
-    .map(post => post as CollectionEntry<'blogEn'>)
-  
-  // Combine English posts and fallback Chinese posts
-  return [...transformedEnglishPosts, ...fallbackPosts] as CollectionEntry<'blogEn'>[]
+  return withFallback<BlogPostEntry>(englishPosts,await getBlogCollection())
 }
 
 export async function getPostCollections() {
@@ -61,28 +32,7 @@ export async function getPostCollections() {
 
 export async function getPostsForCollection(collection: CollectionEntry<'postCollections'>, isEn: boolean = false) {
   const allPosts = isEn ? await getBlogCollectionEn() : await getBlogCollection()
-  const blogList = collection.data.bloglist || []
-  
-  // Create a mapping of possible IDs (lowercased) to posts for quick lookup
-  const postMap = new Map<string, BlogPostEntry>()
-  allPosts.forEach(post => {
-    // Standard ID
-    postMap.set(post.id.toLowerCase(), post)
-    
-    // Normalized ID (without extension/index)
-    const match = post.id.match(/^(.+?)\/index\.(md|mdx)$/)
-    if (match) {
-      postMap.set(match[1].toLowerCase(), post)
-    } else {
-      // Also try to remove extension if it's not index
-      postMap.set(post.id.replace(/\.(md|mdx)$/, '').toLowerCase(), post)
-    }
-  })
-
-  // Map the blogList to actual post entries, preserving blogList order
-  return blogList
-    .map(itemId => postMap.get(itemId.toLowerCase()))
-    .filter((post): post is BlogPostEntry => post !== undefined)
+  return orderedPosts<BlogPostEntry>(allPosts,collection.data.bloglist||[])
 }
 
 function getYearFromCollection(

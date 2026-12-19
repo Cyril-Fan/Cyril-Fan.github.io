@@ -1,5 +1,7 @@
 ---
 import Layout from '../../layouts/ContentLayout.astro'
+import PostPreview from '../pages/PostPreview.astro'
+import CollectionHeader from '../pages/CollectionHeader.astro'
 import Copyright from '../pages/Copyright.astro'
 import TOC from '../pages/TOC.astro'
 import MobileTOC from '../pages/MobileTOC.astro'
@@ -35,6 +37,11 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
       </p>
     </section>
   </div>
+  <section data-preview-list class="mt-8" hidden></section>
+  <!-- Inert templates keep local collection previews on the public card markup. -->
+  <template id="collection-header"><CollectionHeader collection={{data:{title:'',description:' ',bloglist:[]}}} /></template>
+  <template id="collection-cover"><CollectionHeader collection={{data:{title:'',description:' ',heroImage:{src:''},bloglist:[]}}} /></template>
+  <template id="collection-card"><PostPreview detailed post={{id:'',data:{...blank,description:'',draft:false,comment:true,language:' ',tags:[' '],heroImage:{src:''}}}} /></template>
 </Layout>
 <style>
   :global(html[data-preview-compact] header-component),:global(html[data-preview-compact] footer),:global(html[data-preview-compact] #to-top-btn) { display:none!important; }
@@ -68,15 +75,59 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   import { renderArticleDocument } from '../../lib/content-render'
   import { enhanceArticle } from '../../lib/article-interactions'
   import {
-    academicHeadings,
     articleMinutes,
     dateHTML,
-    renderAcademic,
     renderArticleHeader,
     renderArticleNeighbors
   } from '../../lib/page-presentation'
+  import { tagUrl } from '../../lib/blog-presentation'
   import { tocMarkup } from '../../lib/toc-markup'
 
+  function template(id:string){
+    const source=document.querySelector<HTMLTemplateElement>('#'+id)!
+    return source.content.firstElementChild!.cloneNode(true) as HTMLElement
+  }
+  function setCover(node:HTMLElement,post:any){
+    const img=node.querySelector('img')
+    if(!img)return
+    const src=post.heroImage?.src
+    if(!src||! /^(?:https:\/\/|blob:|\/(?!\/))/.test(src)){
+      img.remove()
+      node.querySelector('a')?.classList.remove('max-md:pt-24')
+      node.querySelector('p')?.classList.remove('sm:me-24')
+      return
+    }
+    img.src=src
+    img.alt=post.heroImage.alt||post.title
+    img.width=post.heroImage.width||1200
+    img.height=post.heroImage.height||630
+  }
+  function collectionCard(post:any,en:boolean){
+    const node=template('collection-card')
+    const published=new Date(post.publishDate),updated=new Date(post.updatedDate)
+    const date=updated>published?updated:published
+    node.querySelector('a')!.href=post.href
+    node.querySelector('[data-card-title]')!.textContent=post.title
+    node.querySelector('p')!.textContent=post.description
+    node.querySelector('[data-card-time]')!.textContent=post.minutes
+    const language=node.querySelector('[data-card-language]')!
+    if(post.language)language.textContent=post.language
+    else language.parentElement!.remove()
+    const time=node.querySelector('time')!
+    time.textContent=Number.isFinite(+date)?date.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'}):'—'
+    time.dateTime=Number.isFinite(+date)?date.toISOString():''
+    node.querySelector('small')!.textContent=updated>published?(en?'Updated':'更新'):(en?'Published':'发布')
+    const tags=node.querySelector('.tag-list')!,item=tags.firstElementChild!
+    tags.replaceChildren()
+    for(const tag of post.tags){
+      const li=item.cloneNode(true) as HTMLElement
+      li.querySelector('a')!.href=tagUrl(tag,en)
+      li.querySelector('span')!.textContent=tag
+      tags.append(li)
+    }
+    setCover(node,post)
+    return node
+  }
   let generation = 0
   window.addEventListener('message', async (event) => {
     if (
@@ -88,7 +139,7 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
       return
     const n = ++generation,
       { kind, data, body = '', en = false, images = {}, url = '', neighbors = [] } = event.data
-    if (!['post', 'collection', 'academic'].includes(kind)) return
+    if (!['post', 'collection'].includes(kind)) return
     document.documentElement.toggleAttribute('data-preview-compact', event.data.compact === true)
     document.documentElement.lang = en ? 'en' : 'zh'
     document.documentElement.classList.toggle('dark', event.data.dark === true)
@@ -108,23 +159,18 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
     let html = '',
       headings: { depth: number; slug: string; text: string }[] = []
     try {
-      if (kind === 'academic') {
-        html = renderAcademic(data, en)
-        headings = academicHeadings(en)
-      } else {
-        const rendered = await renderArticleDocument(body, en)
-        html = rendered.html
-        headings = rendered.headings
-      }
+      const rendered = await renderArticleDocument(body, en)
+      html = rendered.html
+      headings = rendered.headings
       if (n !== generation) return
-      header.innerHTML =
-        kind === 'academic'
-          ? `<h1 class="text-2xl font-medium sm:mb-2 sm:text-3xl">${en ? 'Academic' : '学术'}</h1>`
-          : renderArticleHeader(data, {
-              en,
-              minutes: kind === 'post' ? articleMinutes(body, en) : '',
-              fallback: event.data.fallback === true
-            })
+      if(kind==='collection'){
+        const node=template(data.heroImage?.src?'collection-cover':'collection-header')
+        node.classList.remove('animate')
+        node.querySelector('h1')!.textContent=data.title
+        node.querySelector('p')!.textContent=data.description||''
+        setCover(node,data)
+        header.replaceChildren(node)
+      }else header.innerHTML=renderArticleHeader(data,{en,minutes:articleMinutes(body,en),fallback:event.data.fallback===true})
       content.innerHTML = html
       for (const root of [header, content])
         for (const image of root.querySelectorAll('img')) {
@@ -168,18 +214,15 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
         neighbors,
         en
       )
-      if (kind === 'collection' && Array.isArray(event.data.collectionPosts)) {
-        const list = document.createElement('ol')
-        list.className = 'collection-preview-posts'
-        for (const post of event.data.collectionPosts) {
-          const li = document.createElement('li'),
-            a = document.createElement('a')
-          a.textContent = post.title
-          a.href = post.href
-          li.append(a)
-          list.append(li)
-        }
-        content.append(list)
+      const list=document.querySelector<HTMLElement>('[data-preview-list]')!
+      list.replaceChildren()
+      list.hidden=kind!=='collection'
+      if(!list.hidden){
+        const ul=document.createElement('ul')
+        ul.className='flex flex-col gap-y-4 text-start'
+        for(const post of event.data.collectionPosts||[])ul.append(collectionCard(post,en))
+        if(ul.childElementCount)list.append(ul)
+        else list.textContent=en?'No posts found in this collection.':'此合集暂无文章。'
       }
       await enhanceArticle(content)
       parent.postMessage({type:'cyril-preview-rendered'},location.origin)

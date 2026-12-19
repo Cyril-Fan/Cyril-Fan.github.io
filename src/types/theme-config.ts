@@ -1,3 +1,4 @@
+import { BLOG_PAGE_SIZE } from '../../supabase/functions/_shared/content-rules'
 import { z } from 'astro/zod'
 
 import { FaviconSchema } from '../schemas/favicon'
@@ -164,7 +165,7 @@ export const ThemeConfigSchema = () =>
       externalLinksContent: z.string().optional().default(' ↗'),
 
       /** Blog page size for pagination */
-      blogPageSize: z.number().optional().default(8),
+      blogPageSize: z.number().optional().default(BLOG_PAGE_SIZE),
 
       /** Show external link arrow */
       externalLinkArrow: z.boolean().optional().default(true),

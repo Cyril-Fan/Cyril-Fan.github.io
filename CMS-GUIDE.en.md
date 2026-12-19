@@ -15,7 +15,11 @@ Local saves encrypt images separately and reuse unchanged bytes within the same 
 
 GitHub is public. A committed `draft: true` article is hidden from the website but its source remains public. Keep genuinely private work in the local browser copy.
 
+Phones load the article preview when you switch to it. Collections can include articles from other categories. Their preview follows your chosen order. Review checks only the selected files. Expand a comparison when needed or return to the field that needs attention.
+
 ## Recovery
+
+If a local save fails during recovery or import, keep the tab open and export your edits before freeing up space. After an interruption, check the status first. Use Retry same submission for an unknown result. If GitHub already accepted the commit, refresh its status while deployment is pending.
 
 Each tab has its own encrypted workspace, isolated by owner and repository. Sign in and use Restore local copy after reloading; restoring clones the selected workspace into the current tab. Reload GitHub preserves edits, while Discard local edits removes the chosen file's local changes. New typing during a submission survives completion of the older request.
 
@@ -23,7 +27,7 @@ Ctrl/Cmd+S saves locally. Browsers may warn before leaving, but forced mobile sh
 
 ## Content
 
-- Articles: `src/content/blogs/<research|tech|daily>/<folder>/index.md`; English: `index-en.md`. Creation asks only for a folder name; use Edit English version afterwards. Legacy paths remain supported. The English site falls back to Chinese when no translation exists.
+- Articles: `src/content/blogs/<research|tech|daily>/<folder>/index.md`; English: `index-en.md`. Creation asks only for a folder name; choose Edit English version to open the existing translation, including MDX. If none exists, the original is prefilled. Only the first edit stages a translation. Legacy paths remain supported. The English site falls back to Chinese when no translation exists.
 - Forms support title, summary, dates, category, tags, cover, source and comments. Unknown frontmatter fields are preserved; use Edit source when needed.
 - Markdown supports headings, emphasis, lists, links, images, captions, tables, footnotes, code and math. Theme extensions include `:::note / tip / caution / danger`, `:::details`, `:::steps` and `:::spoiler`. Aside blocks use Axi's icons and type colors; Steps use numbered circles and connecting lines while nested lists remain ordinary lists.
 - Safe MDX accepts standalone static Aside, Collapse, Spoiler and Steps tags with literal type/title attributes. Imports, exports, JavaScript expressions, event handlers and arbitrary components are not executed. Raw HTML is displayed as text.

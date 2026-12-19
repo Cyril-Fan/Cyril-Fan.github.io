@@ -12,7 +12,6 @@ import remarkGfm from 'remark-gfm'
 import { literalArticleHtml, boundedArticleMath, articleMathOptions } from './src/lib/article-markdown.ts'
 
 // Others
-// import { visualizer } from 'rollup-plugin-visualizer'
 
 // Local integrations
 // Local rehype & remark plugins
@@ -27,6 +26,7 @@ import {
   updateStyle
 } from './src/plugins/shiki-transformers.ts'
 import config from './src/site.config.ts'
+import { CODE_COPY_FEEDBACK_DURATION_MS } from './src/lib/ui-feedback.ts'
 import { codeThemes } from './src/lib/code-themes.ts'
 
 // https://astro.build/config
@@ -110,17 +110,11 @@ export default defineConfig({
         updateStyle(),
         addTitle(),
         addLanguage(),
-        addCopyButton(2000)
+        addCopyButton(CODE_COPY_FEEDBACK_DURATION_MS)
       ]
     }
   },
   vite: {
     plugins: [tailwindcss()],
-    // plugins: [
-    //   visualizer({
-    //     emitFile: true,
-    //     filename: 'stats.html'
-    //   })
-    // ]
   }
 })

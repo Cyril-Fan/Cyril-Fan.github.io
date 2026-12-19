@@ -7,6 +7,9 @@ import * as git from '../supabase/functions/_shared/git-content.ts'
 import * as markdown from '../src/lib/article-markdown.ts'
 import * as fields from '../src/lib/content-fields.ts'
 import * as education from '../src/lib/profile-education.ts'
+import * as friendsApi from '../src/lib/friends.ts'
+import * as publishApi from '../src/lib/content-publish.ts'
+import * as previewApi from '../src/lib/content-preview.ts'
 import * as blog from '../src/lib/blog-presentation.ts'
 const source=(await readFile('src/lib/content-editor.ts','utf8')).replaceAll('import.meta.env.PUBLIC_SUPABASE_URL',"'https://fixture.invalid'").replaceAll('import.meta.env.PUBLIC_SUPABASE_ANON_KEY',"'fixture-public'")
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
@@ -47,6 +50,10 @@ async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',
    if(name==='./content-local')return {...localModule.exports,LocalContentStore:MemoryStore,markCommitted}
    if(name==='./content-fields')return fields
    if(name==='./profile-education')return education
+   if(name==='./content-media')return {loadMediaIndex:async()=>null}
+   if(name==='./content-publish')return publishApi
+   if(name==='./content-preview')return previewApi
+   if(name==='./friends')return friendsApi
    if(name==='./blog-presentation')return blog
    if(name==='./cms-image')return {encodeCMSImage:()=>{throw Error('Browser codec acceptance required')}}
    if(name.includes('_shared/git-content'))return git
@@ -209,7 +216,10 @@ test('blog folders contain articles and collections and creation is local with n
  assert.equal(ui.root.querySelector('dialog select'),null)
  const input=ui.root.querySelector('dialog input');input.value='nested-test';await ui.click('建立本地副本')
  assert.ok([...ui.saved.values()].some(s=>s.files.some(f=>f.path==='src/content/blogs/tech/nested-test/index.md')))
- await ui.click('编辑英文版');assert.ok([...ui.saved.values()].some(s=>s.files.some(f=>f.path==='src/content/blogs/tech/nested-test/index-en.md')))
+ await ui.click('编辑英文版')
+ assert.ok(![...ui.saved.values()].some(s=>s.files.some(f=>f.path.endsWith('index-en.md'))))
+ ui.fill('title','English draft');await tick()
+ assert.ok([...ui.saved.values()].some(s=>s.files.some(f=>f.path==='src/content/blogs/tech/nested-test/index-en.md')))
  await ui.click('新建合集');ui.root.querySelector('dialog input').value='reading-list';await ui.click('建立本地副本')
  assert.ok([...ui.saved.values()].some(s=>s.files.some(f=>f.path==='src/content/collection/tech/reading-list/index.md')))
  const search=ui.root.querySelector('[data-search]');search.value='reading-list';search.dispatchEvent(new ui.w.Event('input'))
@@ -631,4 +641,87 @@ test('opening the profile does not download other sections and a refresh reuses 
  assert.deepEqual(reads(),[git.PROFILE])
  await ui.open('学术与项目')
  assert.deepEqual(reads(),[git.PROFILE,git.ACADEMIC])
+})
+
+test('save failure before dispatch leaves no phantom submission and allows another publish',async t=>{
+ let reject=true
+ const ui=await setup(t,{saveHook:async s=>{if(reject&&s.submission?.state==='sending')throw Error('full')}})
+ ui.fill('zh.intro','Not lost');await tick()
+ const publish=async()=>{await ui.root.review();await ui.click('提交所选修改')}
+ await publish()
+ assert.ok(!ui.root.space.submission);assert.ok(!ui.calls.some(c=>c.action==='publish'))
+ assert.ok(ui.root.space.files[0].content.includes('Not lost'))
+ reject=false;await publish()
+ assert.equal(ui.calls.filter(c=>c.action==='publish').length,1)
+ assert.equal(ui.find('刷新上线状态'),undefined)
+})
+test('restoring an interrupted dispatch offers manual replay of the original request only',async t=>{
+ const ui=await setup(t),copy=recoverFixture()
+ copy.submission=publishApi.submissionFor(copy.files,'b'.repeat(40),'original-key')
+ await ui.root.switchLocalCopy(copy)
+ assert.ok(!ui.calls.some(c=>c.action==='publish'))
+ await ui.click('安全重试同一提交')
+ assert.equal(ui.calls.find(c=>c.action==='publish').requestId,'original-key')
+})
+test('a manual removal rechecks the tab lock and never deletes a newer version',async t=>{
+ for(const situation of ['active','changed','idle']){
+  const locks=testLocks(),copy=recoverFixture(),saved=new Map([[copy.id,copy]])
+  const ui=await setup(t,{saved,locks})
+  await ui.click('恢复本地副本')
+  ui.root.confirm=async()=>{
+   if(situation==='active')locks.held.add(localModule.exports.workspaceLock(copy.owner,copy.id))
+   if(situation==='changed')copy.files[0].revision++
+   return true
+  }
+  await ui.click('移除此本地副本')
+  assert.equal(saved.has(copy.id),situation!=='idle')
+ }
+})
+test('return to exact base clears dirty state, including unload warning',async t=>{
+ const ui=await setup(t)
+ await ui.root.edit(git.PROFILE,'different')
+ await ui.root.edit(git.PROFILE,profile)
+ assert.equal(ui.root.space.files.length,0)
+ assert.equal(ui.saved.size,0)
+ assert.ok(ui.w.dispatchEvent(new ui.w.Event('beforeunload',{cancelable:true})))
+})
+test('folder loading is scoped, alternative extensions do not duplicate and English prefill stays unstaged',async t=>{
+ const ui=await setup(t),tech='src/content/blogs/tech/sample/index.mdx',daily='src/content/blogs/daily/day/index.md'
+ for(const path of [tech,daily])ui.files.set(path,{path,content:git.newArticle('zh',path.split('/')[3]),sha:'e'.repeat(40),encoding:'utf-8'})
+ await ui.root.refresh();await ui.root.selectView('blog','tech')
+ assert.ok(!ui.calls.some(c=>c.paths?.includes(daily)))
+ await ui.click('新建文章');ui.root.querySelector('dialog input').value='sample';await ui.click('建立本地副本')
+ assert.match(ui.root.querySelector('[data-dialog]').textContent,/同名/)
+ ui.root.querySelector('dialog').close();await ui.root.open(tech)
+ await ui.click('编辑英文版')
+ assert.deepEqual([...ui.root.space.files],[])
+ ui.fill('title','English title');await tick()
+ assert.equal(ui.root.space.files[0].path,tech.replace('index.mdx','index-en.mdx'))
+})
+test('only selected content is validated and a field error returns to the article',async t=>{
+ const ui=await setup(t)
+ await createPreviewDocument(ui,'limits');ui.fill('title','A'.repeat(61))
+ await ui.root.review();await ui.click('提交所选修改')
+ assert.match(ui.root.querySelector('[data-dialog]').textContent,/超过 60/)
+ assert.ok(!ui.calls.some(c=>c.action==='publish'))
+ await ui.click('返回修改')
+ assert.equal(ui.w.document.activeElement.name,'title')
+ await ui.open('首页与关于');ui.fill('zh.intro','x');await tick()
+ await ui.root.review();ui.root.querySelector('.cms-review-row input').click();await ui.click('提交所选修改')
+ assert.equal(ui.calls.find(c=>c.action==='publish').changes[0].path,git.PROFILE)
+})
+test('mobile editing loads a single preview only when requested',async t=>{
+ const ui=await setup(t)
+ ui.w.innerWidth=390
+ assert.equal(await createPreviewDocument(ui,'mobile'),null)
+ await ui.click('文章预览')
+ assert.equal(ui.root.querySelectorAll('iframe').length,1)
+ await ui.click('编辑');await ui.click('文章预览')
+ assert.equal(ui.root.querySelectorAll('iframe').length,1)
+})
+test('distant changes omit unrelated paragraphs only in the summary',()=>{
+ const middle=Array.from({length:50},(_,i)=>'line '+i).join('\n')
+ const result=publishApi.comparison('old\n'+middle+'\nbefore','new\n'+middle+'\nafter')
+ assert.match(result[0],/old[\s\S]*before/);assert.match(result[1],/new[\s\S]*after/)
+ assert.ok(!result.join('').includes('line 20'))
 })

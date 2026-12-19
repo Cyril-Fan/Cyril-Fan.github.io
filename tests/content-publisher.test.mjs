@@ -133,3 +133,13 @@ test('shared profile photo prevents old avatar deletion, leaving the repository 
   {path:'public/media/profile.webp',baseSha:hash(avatar),content:null,encoding:'base64'}])
  assert.equal(result.status,409);assert.equal(f.commits,0);assert.ok(f.files.has('public/media/profile.webp'))
 })
+
+test('published media index scans each tracked source once, without exposing its text',async()=>{
+ const {indexMedia}=await import('../scripts/index-media.mjs')
+ const a='public/media/a.png',b='public/media/b.png'
+ const files={'src/a.astro':'/media/a.png','public/links.json':'/media/a.png /media/b.png','tests/x.ts':'/media/b.png'}
+ let reads=0
+ const refs=await indexMedia([a,b,...Object.keys(files)],async p=>{reads++;return files[p]})
+ assert.equal(reads,2)
+ assert.deepEqual(refs,{[a]:['src/a.astro','public/links.json'],[b]:['public/links.json']})
+})

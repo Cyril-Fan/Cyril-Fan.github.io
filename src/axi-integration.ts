@@ -9,7 +9,6 @@ import sitemap from '@astrojs/sitemap'
 import rehypeExternalLinks from 'rehype-external-links'
 
 import { remarkAddZoomable, remarkReadingTime } from './plugins/remark-plugins'
-import { vitePluginUserConfig } from './plugins/virtual-user-config'
 import { UserConfigSchema, type UserInputConfig } from './types/user-config'
 import { parseWithFriendlyErrors } from './utils/error-map'
 import { generateBranding } from '../scripts/generate-branding.mjs'
@@ -53,35 +52,18 @@ export default function AstroAxiIntegration(opts: UserInputConfig): AstroIntegra
             rel: ['nofollow', 'noopener', 'noreferrer']
           }
         ])
-        // Add Starlight directives restoration integration at the end of the list so that remark
-        // plugins injected by Starlight plugins through Astro integrations can handle text and
-        // leaf directives before they are transformed back to their original form.
-        // integrations.push(starlightDirectivesRestorationIntegration())
-
-        // Add integrations immediately after Starlight in the config array.
-        // e.g. if a user has `integrations: [starlight(), tailwind()]`, then the order will be
-        // `[starlight(), expressiveCode(), sitemap(), mdx(), tailwind()]`.
-        // This ensures users can add integrations before/after Starlight and we respect that order.
         const selfIndex = config.integrations.findIndex((i) => i.name === 'astro-axi')
         config.integrations.splice(selfIndex + 1, 0, ...integrations)
 
         const processor = config.markdown.processor
         if (!isUnifiedProcessor(processor)) throw new Error('Axi Markdown plugins require the unified processor.')
         updateConfig({
-          vite: {
-            // @ts-ignore
-            plugins: [vitePluginUserConfig(userConfig, config)]
-          },
           markdown: {
             processor: unified({
               ...processor.options,
               remarkPlugins: [...processor.options.remarkPlugins, ...remarkPlugins],
               rehypePlugins: [...processor.options.rehypePlugins, ...rehypePlugins]
             })
-            // rehypePlugins: [rehypeRtlCodeSupport()],
-            // shikiConfig:
-            // Configure Shiki theme if the user is using the default github-dark theme.
-            //   config.markdown.shikiConfig.theme !== 'github-dark' ? {} : { theme: 'css-variables' }
           },
           scopedStyleStrategy: 'where',
           // If not already configured, default to prefetching all links on hover.

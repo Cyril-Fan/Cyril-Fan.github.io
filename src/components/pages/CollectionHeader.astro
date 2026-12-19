@@ -4,7 +4,7 @@ import type { CollectionEntry } from 'astro:content'
 import { cn } from '@/utils'
 
 interface Props {
-  collection: CollectionEntry<'postCollections'>
+  collection: Pick<CollectionEntry<'postCollections'>,'data'|'filePath'>
   class?: string
 }
 
@@ -28,7 +28,7 @@ const imageProps = data.heroImage ? {
     imageProps ? (
       <div class='group relative overflow-hidden rounded-xl shadow-xs'>
         <img
-          src={imageProps.src}
+          src={imageProps.src || undefined}
           alt={imageProps.alt}
           width={imageProps.width}
           height={imageProps.height}

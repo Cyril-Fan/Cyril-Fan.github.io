@@ -50,7 +50,7 @@ RPC. They do not establish that `006` has been applied to the production project
 
 ## GitHub content editor (010)
 
-Deploy functions/content-github/index.ts with shared git-content.ts. Use a browser-targeted ESM bundle (YAML browser build). Exclude local fixtures. config.toml keeps the legacy JWT gateway check disabled; the handler authenticates every request through comment_me and its current owner/session policy.
+Deploy functions/content-github/index.ts with both shared modules, `_shared/git-content.ts` and `_shared/content-rules.ts`. The editor and the server reference the same folder names and field limits. Use a browser-targeted ESM bundle (YAML browser build). Exclude local fixtures. config.toml keeps the legacy JWT gateway check disabled; the handler authenticates every request through comment_me and its current owner/session policy.
 
 CMS_GITHUB_TOKEN remains server-only, limited to Cyril-Fan/Cyril-Fan.github.io, Contents read/write and Metadata read. The current credential has no scheduled expiry. Actions reruns use GitHub's UI; no new permission is needed.
 

@@ -35,7 +35,7 @@ npm run preview
 
 构建与浏览器共用 `contribution-feed.ts`：先读取 `Cyril-Fan/Cyril-Fan` 的 main 提交号，再按这个固定提交获取日历、浅色 SVG 和深色 SVG。若匿名提交查询被限流，则读取 main 的公开文件，仍须通过整包校验；此时 sourceCommit 为 null，不伪造提交号。校验日历连续性、总数、时间、资料仓库的 `snake_calendar_hash`、每个 SVG 格子的坐标与实际颜色等级（包括原版 base36 字母编号 ca、cb 等）。直接保留 GitHub 主页的原版 Platane/snk 动画，不再使用本站自写寻路。资料工作流生成到一半、读取失败或文件不一致时，不替换完整版本。
 
-网站工作流每小时尝试更新构建快照。浏览器在首页可见时另检查最新资料提交，每个页面最多每 5 分钟一次；两个新图解码完成后，才同时更新动画、日历和总数。GitHub 不可用时会读取本站最新发布的完整快照；构建也优先恢复线上较新的整包，再尝试 GitHub。失败不会伪造更新日期或把新版本换回旧版本，超过 36 小时会提示延迟，不影响静态日历查询。浏览器请求不带本站登录凭据或页面地址，CI 的短期 token 只发给 GitHub API。GitHub 数据、任务队列和 CDN 仍可能延迟。展开贡献总数可查看数据日期及 24 小时制更新时间。
+网站工作流每小时尝试更新构建快照。浏览器在首页可见时另检查最新资料提交，每个页面最多每 2 分钟一次；两个新图解码完成后，才同时更新动画、日历和总数。GitHub 不可用时会读取本站最新发布的完整快照；构建也优先恢复线上较新的整包，再尝试 GitHub。失败不会伪造更新日期或把新版本换回旧版本，超过 36 小时会提示延迟，不影响静态日历查询。浏览器请求不带本站登录凭据或页面地址，CI 的短期 token 只发给 GitHub API。GitHub 数据、任务队列和 CDN 仍可能延迟。展开贡献总数可查看数据日期及 24 小时制更新时间。
 
 `npm run test:content` 在 `work/` 下的独立临时目录构建中英文样例，检查静态 MDX、公式、代码、图片、回退、草稿、合集及 RSS。验收后删除该临时目录。正式站只部署 `dist/`。
 
@@ -45,7 +45,9 @@ npm run preview
 
 正式提交和手动发布执行完整测试、构建及上线检查。每小时的定时任务尝试刷新订阅和贡献快照，只有当前已部署版本的展示数据变化才会重新构建。调度、上游刷新和缓存均可能延迟。
 
-GitHub Actions 在发布前会自动执行 `npm ci`、`npm test`、`npm run test:database` 和 `npm run build`，任一步失败都不会进入部署步骤。
+推送到 main 或手动发布时，GitHub Actions 从锁文件安装依赖，运行 `npm test`、`npm run test:database`、`npm run test:content` 和 `npm run check`。随后生成图片引用索引、刷新公开数据、复核贡献图并构建。定时任务只在正式站与当前提交一致且数据发生变化时部署。部署后会对照正式域名的提交号和数据快照，缓存尚未更新时提示等待确认，无需再次提交。
+
+隔离验收使用 `npm run test:content` 生成的 `work/review-preview`。用 `node scripts/preview-isolated.mjs` 打开本机 `/check.html` 检查布局，加 `?switch=1` 检查切换语言时的阅读位置。后台使用 `tests/content-browser-fixture.mjs`，将 `CONTENT_FIXTURE_DIST` 设为该预览目录，访问 `/editor-check.html`。测试只用本机模拟账号和仓库。
 
 ## 写作与维护
 

@@ -125,3 +125,16 @@ test('backup: a pending submission shares image bytes, incomplete imports fail',
  assert.deepEqual(joinCopy(copy,images),value)
  assert.throws(()=>joinCopy(JSON.parse(encoded).workspace,[]),/Missing image/)
 })
+
+test('manual cleanup includes split image bytes but rejects a replaced copy',async()=>{
+ const fake=indexedDBFixture();globalThis.indexedDB=fake
+ const store=await LocalContentStore.open('owner',secret),copy=workspace()
+ copy.files.push({path:'public/media/sample.png',content:'aW1hZ2U=',baseSha:null,baseText:null,revision:1,encoding:'base64'})
+ await store.save(copy)
+ const [old]=await store.list()
+ copy.files[0].revision++;await store.save(copy)
+ assert.equal(await store.removeIfUnchanged(old),false)
+ assert.equal(await store.removeIfUnchanged((await store.list())[0]),true)
+ assert.equal(fake.rows.size,0)
+ store.close()
+})

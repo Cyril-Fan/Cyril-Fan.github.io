@@ -14,7 +14,7 @@ import { readingTime } from '../lib/blog-presentation'
 
 interface Props {
   post: CollectionEntry<'blog'> | CollectionEntry<'blogEn'>
-  posts: CollectionEntry<'blog'>[] | CollectionEntry<'blogEn'>[]
+  posts: (CollectionEntry<'blog'> | CollectionEntry<'blogEn'>)[]
   headings: MarkdownHeading[]
   remarkPluginFrontmatter: Record<string, unknown>
 }

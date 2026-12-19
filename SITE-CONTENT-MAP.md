@@ -18,7 +18,7 @@
 | 合集 | src/content/collection/分类/文件夹名/index.md | CollectionHeader / CollectionPreview |
 | 网站图片 | public/media、public/links、public/avatar、src/assets/photos、src/assets/projects、文章同目录 | 内容指纹文件名；保留动画 |
 | 真实身份验证与 GitHub 代理 | [content-github](supabase/functions/content-github/index.ts) | 服务端；固定仓库/main/路径/类型 |
-| 文件规则与 Markdown 处理 | git-content.ts、content-loader.ts、article-markdown.ts、content-render.ts | 原文件字段保留、共享安全预览 |
+| 文件规则与 Markdown 处理 | supabase/functions/_shared/content-rules.ts、git-content.ts、content-loader.ts、article-markdown.ts、content-render.ts | 原文件字段保留、共享安全预览 |
 | 当前部署标记 | [public/data/cms-release.json](public/data/cms-release.json) | 轻量版本标记，不含正文快照 |
 | 旧 CMS 清理迁移 | [010](supabase/migrations/202610240010_retire_cms.sql) | [迁移记录](docs/CMS-IMPLEMENTATION.md) |
 
@@ -87,7 +87,7 @@
 | 朋友圈、随机阅读、作者文章弹窗、分页 | [`src/components/links/FriendFeed.astro`](src/components/links/FriendFeed.astro) |
 | RSS / Atom 获取与过滤 | [`scripts/friend-feeds.mjs`](scripts/friend-feeds.mjs)、[`scripts/sync-friend-feeds.mjs`](scripts/sync-friend-feeds.mjs) |
 | 构建使用的订阅快照 | [`src/assets/friend-feeds.json`](src/assets/friend-feeds.json)，由 `npm run sync:friends` 更新 |
-| 朋友圈后台更新检测 | [`src/lib/friend-feed-refresh.ts`](src/lib/friend-feed-refresh.ts)，读取 [`public/data/friend-feeds.json`](public/data/friend-feeds.json) |
+| 朋友圈后台更新检测 | [`src/lib/friend-feed-refresh.ts`](src/lib/friend-feed-refresh.ts)，读取 `/data/friend-feeds.json`，由 [`src/pages/data/friend-feeds.json.ts`](src/pages/data/friend-feeds.json.ts) 从上述同一份快照生成 |
 
 添加朋友时，使用后台“友链”，填写表单并发布；`public/links.json` 是直接编辑的原文件。不用手工维护显示顺序。`feed` 不是网站主页地址，而是 RSS / Atom 地址。Roy Zhao 的订阅是 `https://royzhao.cn/rss.xml`。没有可用订阅或订阅暂时没有文章时，卡片仍会显示，但朋友圈没有该站文章。
 
@@ -175,9 +175,11 @@ npm run avatar:friend -- "C:/path/to/original-photo.jpg" friend-name
 ### 共享文章、学术与预览渲染 / Shared presentation
 
 - `src/lib/blog-presentation.ts`：排序、标签安全链接、阅读时长 / ordering, safe tag URLs, reading time.
-- `src/lib/page-presentation.ts` 与 `src/assets/styles/page-presentation.css`：文章头部/相邻文章与学术卡片，正式站和完整预览共用 / shared article and Academic presentation.
+- `src/lib/page-presentation.ts` 与 `src/assets/styles/page-presentation.css`：文章头部、相邻文章与学术卡片。文章与合集共用前台展示组件，学术只提供正文预览 / shared article and collection components, Markdown-only Academic preview.
 - `src/lib/toc-markup.ts`、`src/components/pages/TOC.astro`：共用目录结构、滚动定位与评论锚点 / shared TOC markup and behavior.
 - `src/components/cms/FullPreviewPage.astro`，`/admin/preview/` 与 `/en/admin/preview/`：无私有内容的预览外壳，仅接收同浏览器编辑器传入的暂存内容 / empty preview shells populated locally.
+- `src/lib/content-editor.ts` 负责界面和编辑流程。`content-preview.ts` 组织文章与合集预览，`content-publish.ts` 负责选中内容的校验与差异，`content-media.ts` 处理图片引用。
+- `scripts/index-media.mjs` 在部署前使用对应 Git 提交生成 `/data/media-references.json`。版本不符时后台直接查仓库，发布删除仍由服务端核对最终引用。
 - `src/lib/content-local.ts`：加密本地副本、未引用新图清理、已上线旧任务核对清理 / local recovery and safe cleanup.
 - `tests/page-presentation.test.mjs`、`tests/content-local.test.mjs`、`tests/content-ui.test.mjs`：展示和并发安全隔离测试 / isolated presentation and concurrent recovery tests.
 

@@ -274,3 +274,12 @@ test('manual feed UI refresh replaces only reading rows and restores pagination 
  assert.equal(host.querySelector('[data-random-title]').href,randomLink)
  assert.equal(w.document.querySelector('textarea').value,'Unsubmitted comment')
 })
+
+test('first paint and browser refresh both skip replaced or removed subscriptions', async () => {
+  const {matchesSubscription}=await typescriptModule('../src/lib/friend-feed-client.ts')
+  const saved={source:friend.link,feed:friend.feed}
+  assert.equal(matchesSubscription(friend,saved),true)
+  assert.equal(matchesSubscription({...friend,feed:'https://example.com/new.xml'},saved),false)
+  assert.equal(matchesSubscription({link:friend.link},saved),false)
+  assert.equal(matchesSubscription({...friend,link:'https://other.example/'},saved),false)
+})

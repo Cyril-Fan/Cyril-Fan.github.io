@@ -10,11 +10,15 @@ export const PROFILE = 'src/data/profile.json'
 export const ACADEMIC = 'src/data/academic.json'
 export const LINKS = 'public/links.json'
 export const RELEASE = 'public/data/cms-release.json'
-export const CONTENT_CATEGORIES = ['research','tech','daily'] as const
+import { ARTICLE_LIMITS, CONTENT_CATEGORIES, folderCategory, normalizeCategory } from './content-rules.ts'
+export { ARTICLE_LIMITS, CONTENT_CATEGORIES, folderCategory }
 export function contentCategory(path:string,source?:string|null):string {
-  const folder=path.match(/^src\/content\/(?:blogs|collection)\/(research|tech|daily)\//)?.[1]
+  const folder=folderCategory(path)
   if(folder)return folder
-  try{const category=readArticle(source||'').data.category;return ({research:'research',tech:'tech',technical:'tech',daily:'daily','科研':'research','技术':'tech','日常':'daily'} as Record<string,string>)[category]||'tech'}catch{return 'tech'}
+  try {
+    const category=normalizeCategory(readArticle(source||'').data.category||'')
+    return CONTENT_CATEGORIES.find(c=>c===category)||'tech'
+  } catch {return 'tech'}
 }
 const imageExt = /\.(?:png|jpe?g|webp|gif|avif)$/i
 export function pathKind(path: string): string | null {
@@ -94,15 +98,15 @@ export function validateText(path: string, text: string) {
   if (!kind || kind === 'media' || text.length > 1500000 || text.includes('\0')) throw new Error('Invalid text file')
   if (kind === 'post' || kind === 'collection') {
     const { data, body } = readArticle(text)
-    if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > (kind === 'post' ? 60 : 200)) throw new Error('A title is required')
-    if (kind === 'post' && (typeof data.description !== 'string' || data.description.length > 160 || Number.isNaN(Date.parse(data.publishDate)))) throw new Error('Invalid description or publication date')
+    if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > (kind === 'post' ? ARTICLE_LIMITS.title : 200)) throw new Error('A title is required')
+    if (kind === 'post' && (typeof data.description !== 'string' || data.description.length > ARTICLE_LIMITS.description || Number.isNaN(Date.parse(data.publishDate)))) throw new Error('Invalid description or publication date')
     if (data.tags && (!Array.isArray(data.tags) || data.tags.some((x: unknown) => typeof x !== 'string'))) throw new Error('Tags must be a list')
     for (const k of ['category','language','pixivLink','source','title_en','description_en']) if(data[k]!==undefined&&typeof data[k]!=='string')throw new Error('Expected text: '+k)
     if(data.updatedDate!==undefined&&Number.isNaN(Date.parse(data.updatedDate)))throw new Error('Invalid updated date')
     for(const k of ['draft','comment'])if(data[k]!==undefined&&typeof data[k]!=='boolean')throw new Error('Expected boolean: '+k)
     if(data.pixivLink&&!/^\d+$/.test(data.pixivLink))throw new Error('Pixiv artwork ID must be numeric')
     if(data.heroImage){if(typeof data.heroImage!=='object'||typeof data.heroImage.src!=='string')throw new Error('Cover source required');for(const k of ['width','height'])if(data.heroImage[k]!==undefined&&(!Number.isFinite(data.heroImage[k])||data.heroImage[k]<=0))throw new Error('Invalid image dimensions')}
-    const folder=path.match(/^src\/content\/(?:blogs|collection)\/(research|tech|daily)\//)?.[1]
+    const folder=folderCategory(path)
     if(folder&&data.category!==folder)throw new Error('Category must match its folder')
     if (data.bloglist && (!Array.isArray(data.bloglist) || data.bloglist.some((x: unknown) => typeof x !== 'string' || !/^(?:(?:research|tech|daily)\/)?[\w-]+$/.test(x)))) throw new Error('Invalid collection order')
     if (data.heroImage?.src && !safeUrl(data.heroImage.src, true) && !/^(?:\.\.?\/)?[\w.-]+\.(?:png|jpe?g|webp|gif|avif)$/i.test(data.heroImage.src)) throw new Error('Invalid cover image')

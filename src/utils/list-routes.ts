@@ -1,3 +1,4 @@
+import { BLOG_PAGE_SIZE, normalizeCategory } from '../../supabase/functions/_shared/content-rules'
 import type { GetStaticPaths, Page } from 'astro'
 import type { BlogPostEntry } from './server'
 import { getBlogCollection, getBlogCollectionEn, getUniqueCategories, getUniqueTags, sortMDByDate } from '@/server'
@@ -9,13 +10,6 @@ export async function categoryPaths(en:boolean,{paginate}:Options){
   const categoryMap = categoryNames(en)
   categoryMap.technical=categoryMap.tech
   categoryMap.life=categoryMap.daily
-  const aliases: Record<string, string> = {
-    technical: 'tech',
-    life: 'daily',
-    journal: 'daily',
-    'month-journal': 'daily'
-  }
-  const normalizeCategory = (category: string) => aliases[category] || category
   const categoryOrder = [...blogSections, 'all']
   const allCollections = en?await getBlogCollectionEn():await getBlogCollection()
   const allUniqueCategories = getUniqueCategories(allCollections).map(normalizeCategory)
@@ -35,7 +29,7 @@ export async function categoryPaths(en:boolean,{paginate}:Options){
     const prevCategory = navigationCategories[(navigationIndex - 1 + navigationCategories.length) % navigationCategories.length]
     const nextCategory = navigationCategories[(navigationIndex + 1) % navigationCategories.length]
     const props = { uniqueTags, collectionsCount, category, prevCategory, nextCategory, categoryMap }
-    const pageSize = config.content?.blogPageSize || 8
+    const pageSize = config.content?.blogPageSize || BLOG_PAGE_SIZE
 
     if (collections.length === 0) {
       const page: Page<BlogPostEntry> = {
@@ -61,7 +55,7 @@ export async function tagPaths(en:boolean,{paginate}:Options){
   return uniqueTags.flatMap((tag) => {
     const filterPosts = allPostsByDate.filter((post) => post.data.tags.includes(tag))
     return paginate(filterPosts, {
-      pageSize: config.content?.blogPageSize || 8,
+      pageSize: config.content?.blogPageSize || BLOG_PAGE_SIZE,
       params: { tag:tagSegment(tag) }, props:{tag}
     })
   })

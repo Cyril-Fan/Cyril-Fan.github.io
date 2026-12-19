@@ -98,3 +98,20 @@ test('a long comment is located by ID after loading and stays expanded',t=>{
   p.reflow()
   assert.equal(p.w.scrollY,1110)
 })
+
+test('when a newer feed item moves into the list, language switch follows the same article',t=>{
+  const p=page(t),doc=p.w.document
+  const row=doc.createElement('article')
+  row.dataset.feedArticle=''
+  row.innerHTML='<a class="feed-title" href="https://example.org/same"></a>'
+  doc.body.append(row)
+  row.getBoundingClientRect=()=>({top:120,height:50})
+  p.link.click()
+  const first=row.cloneNode(true)
+  first.querySelector('a').href='https://example.org/new'
+  row.before(first)
+  first.getBoundingClientRect=()=>({top:600,height:50})
+  row.getBoundingClientRect=()=>({top:1300,height:50})
+  p.go()
+  assert.equal(p.w.scrollY,1180)
+})

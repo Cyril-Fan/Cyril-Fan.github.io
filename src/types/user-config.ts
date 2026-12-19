@@ -1,3 +1,4 @@
+import { BLOG_PAGE_SIZE } from '../../supabase/functions/_shared/content-rules'
 import { z } from 'astro/zod'
 
 import { HeadConfigSchema } from '../schemas/head'
@@ -51,7 +52,7 @@ export const UserConfigSchema = z.object({
   // 内容配置
   content: z.object({
     externalLinksContent: z.string().optional().default(' ↗'),
-    blogPageSize: z.number().optional().default(8),
+    blogPageSize: z.number().optional().default(BLOG_PAGE_SIZE),
     externalLinkArrow: z.boolean().optional().default(true),
     share: z.array(z.string()).optional()
   }).optional(),

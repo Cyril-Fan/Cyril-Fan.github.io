@@ -151,17 +151,28 @@ export class LocalContentStore {
   async removeIfUnchanged(expected:Workspace){
     const record=await this.operation('readonly',s=>s.get(expected.id)) as Sealed|undefined
     if(!record||record.owner!==this.owner||record.repository!==REPOSITORY)return false
-    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64(record.iv),additionalData:new TextEncoder().encode(record.id+this.owner+REPOSITORY)},this.key,decodeBase64(record.data))
-    if(new TextDecoder().decode(bytes)!==JSON.stringify(expected))return false
+    // A split workspace seals the image keys in its manifest. Replacing image
+    // bytes always creates a new key in the same transaction as the manifest.
+    const saved=JSON.parse(await this.decrypt(record))
+    const snapshot=record.media?.length?{workspace:splitCopy(expected).workspace,media:record.media}:expected
+    if(record.updated!==expected.updated||JSON.stringify(saved)!==JSON.stringify(snapshot))return false
     return new Promise<boolean>((resolve,reject)=>{
       const tx=this.db.transaction('workspaces','readwrite'),s=tx.objectStore('workspaces'),r=s.get(expected.id);let removed=false
-      r.onsuccess=()=>{const latest=r.result as Sealed|undefined;if(latest?.data===record.data&&latest.iv===record.iv){s.delete(expected.id);removed=true}}
+      r.onsuccess=()=>{const latest=r.result as Sealed|undefined;if(latest?.data===record.data&&latest.iv===record.iv){
+        for(const id of saved.media||[])if(id.startsWith(expected.id+':media:'))s.delete(id)
+        s.delete(expected.id);removed=true
+      }}
       tx.oncomplete=()=>resolve(removed);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)
     })
   }
   close(){this.db.close()}
 }
 export const workspaceLock=(owner:string,id:string)=>'cyril-editor:'+REPOSITORY+':'+owner+':'+id
+/** Manual removal uses the same tab lock as cleanup, even after a long confirmation. */
+export async function removeInactiveCopy(store:Pick<LocalContentStore,'removeIfUnchanged'>,copy:Workspace,locks?:LockManager){
+  if(!locks)return false
+  return locks.request(workspaceLock(copy.owner,copy.id),{ifAvailable:true},lock=>lock?store.removeIfUnchanged(copy):false)
+}
 export const completedCandidate=(s:Workspace)=>!s.files.length&&!!s.submission?.commitSha&&['committed','live'].includes(s.submission.state)
 /** Only empty, positively verified deployed jobs are garbage. Unknown/failed jobs remain recoverable. */
 export async function reconcileCompletedCopies(store:Pick<LocalContentStore,'list'|'removeIfUnchanged'>,check:(s:Submission)=>Promise<{state:string}>,currentId:string,locks:LockManager|undefined,valid=()=>true){

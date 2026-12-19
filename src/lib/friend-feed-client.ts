@@ -1,6 +1,10 @@
 export type Friend={name:string;link:string;avatar:string;feed?:string}
 export type FeedArticle={title:string;link:string;date:string;source:string}
 export type Feed={source:string;feed?:string;status:string;lastSuccessAt?:string|null;articles:FeedArticle[]}
+// A saved list belongs to the exact site + subscription pair that produced it.
+export function matchesSubscription(friend: Pick<Friend,'link'|'feed'>, feed: Pick<Feed,'source'|'feed'>){
+  return !!friend.feed && feed?.source === friend.link && feed.feed === friend.feed
+}
 export type FeedData={friends:Friend[];feeds:Feed[];checkedAt:string}
 export function safeFeedUrl(value:string,base?:string){
   if(typeof value!=='string'||!value.trim())return ''
@@ -33,7 +37,7 @@ function savedFeed(friend: Friend, previous: Feed[], published: Feed[]): Feed {
   const now = Date.now()
   const matching = [...published, ...previous].filter(feed => {
     const successTime = Date.parse(feed?.lastSuccessAt || '')
-    return feed?.source === friend.link && feed.feed === friend.feed &&
+    return matchesSubscription(friend, feed) &&
       Number.isFinite(successTime) && successTime <= now + 300_000 && Array.isArray(feed.articles)
   })
   const latest = matching.sort((a, b) => Date.parse(b.lastSuccessAt!) - Date.parse(a.lastSuccessAt!))[0]

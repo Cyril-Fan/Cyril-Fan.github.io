@@ -9,7 +9,12 @@ const groups = [
 type Position = {
   to: string; time: number; y: number; bottom: boolean; rows: number; query?: string
   expanded?: boolean
-  anchor?: { group: number; index: number; id: string; top: number }
+  anchor?: { group: number; index: number; id: string; href?: string; top: number }
+}
+
+function readingLink(node:Element){
+  const href=node.querySelector<HTMLAnchorElement>('.feed-title, :scope > a[href*="/blog/"]')?.getAttribute('href')
+  return href?.replace(/^\/en(?=\/blog\/)/,'')
 }
 
 function capture(to: string): Position {
@@ -25,7 +30,7 @@ function capture(to: string): Position {
     document.querySelectorAll<HTMLElement>(selector).forEach((node, index) => {
       const { top, height } = node.getBoundingClientRect()
       if (height && top <= line && top >= (pos.anchor?.top ?? -Infinity)) {
-        pos.anchor = { group, index, id: node.id, top }
+        pos.anchor = { group, index, id: node.id, href:readingLink(node), top }
         pos.expanded = node.matches('.comment-item') && !!node.querySelector(':scope > .comment-body-toggle[aria-expanded=true]')
       }
     })
@@ -48,8 +53,10 @@ function resume(pos: Position) {
     if (pos.bottom) y = root.scrollHeight - window.innerHeight
     else if (anchor) {
       const selector = groups[anchor.group]
+      const blocks=document.querySelectorAll<HTMLElement>(selector)
       const block = (anchor.id && document.getElementById(anchor.id)) ||
-        document.querySelectorAll<HTMLElement>(selector)[anchor.index]
+        (anchor.href && [...blocks].find(node=>!node.hidden&&readingLink(node)===anchor.href)) ||
+        blocks[anchor.index]
       if (block?.getBoundingClientRect().height) y = window.scrollY + block.getBoundingClientRect().top - anchor.top
     }
     if (Math.abs(window.scrollY - y) > 1) window.scrollTo({top: y, behavior: 'instant'})

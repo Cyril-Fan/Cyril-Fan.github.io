@@ -8,7 +8,10 @@
 .cms-diff { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
 .cms-diff section { min-width:0; }
 .cms-diff pre { overflow:auto; max-height:22rem; white-space:pre-wrap; overflow-wrap:anywhere; padding:.7rem; font-size:.75rem; border:1px solid hsl(var(--border)); border-radius:.5rem; }
-.cms-local-copy { border-top:1px solid hsl(var(--border)); padding:1rem 0; overflow-wrap:anywhere; }
+.cms-review-issue { display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin:0 auto 0 0; }
+.cms-form [aria-invalid=true],.cms-form [aria-invalid=true]+small { border-color:#c94f4f;color:#c94f4f; }
+.cms-local-copy .cms-path { display:block;white-space:pre-line;overflow-wrap:anywhere; }
+.cms-local-copy strong { overflow-wrap:anywhere; }
 .cms-compose-panes { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin:.75rem 0; align-items:start; }
 .cms-compose-panes>* { min-width:0; margin:0!important; min-height:26rem!important; max-height:70vh; overflow:auto; }
 .content-compose:not(:has(.cms-article-preview)) .cms-compose-panes>* { min-height:12rem!important; }

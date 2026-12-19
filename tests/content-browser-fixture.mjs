@@ -23,6 +23,9 @@ const editor=html.querySelector('content-editor').outerHTML,styles='<meta charse
 const fixturePost='src/content/blogs/tech/preview-fixture/index.md';
 const fixtureBody='---\ntitle: Isolated reading preview\ndescription: Local acceptance only, never published\npublishDate: 2026-10-18\nupdatedDate: 2026-10-24\ncategory: tech\ntags: [C++, C#, a/b]\ncomment: true\nheroImage:\n  src: /avatar/avatar.png\n  alt: Preview image\n---\n\n## Reading test\n\nLong text with **emphasis**, [a link](https://example.org) and $x^2$.\n\n### Code\n\n```cpp\n#include <iostream>\nint main() { std::cout << 42; }\n```\n\n## Table and math\n\n| Name | Value |\n| --- | --- |\n| Example | 42 |\n\n$$\nE = mc^2\n$$\n\n![Local image](/avatar/avatar.png)\n';
 files.set(fixturePost,{path:fixturePost,sha:hash(fixtureBody),content:fixtureBody,encoding:'utf-8'});
+const seriesPath='src/content/collection/tech/isolated/index.md'
+const series='---\ntitle: Preview series\ncategory: tech\nbloglist: [tech/preview-fixture]\n---\n\nIntroduction'
+files.set(seriesPath,{path:seriesPath,sha:hash(series),content:series,encoding:'utf-8'})
 const entry=`import {LocalContentStore} from './src/lib/content-local.ts';
 import { installContentEditor } from './src/lib/content-editor.ts';
 let role=localStorage.getItem('fixture-role')||'owner';
@@ -52,6 +55,8 @@ const json=(res,value,status=200)=>{res.writeHead(status,{'Content-Type':'applic
 const readBody=async req=>{let value='';for await(const c of req)value+=c;return JSON.parse(value||'{}')}
 createServer(async(req,res)=>{
  try{
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'self'; form-action 'none'")
+  if(req.url==='/editor-check.html'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});res.end(await readFile('tests/editor-layout.html'));return}
   const url=new URL(req.url,'http://127.0.0.1:'+port),path=decodeURIComponent(url.pathname)
   if(path==='/fixture.mjs'){res.writeHead(200,{'Content-Type':'application/javascript'});res.end(bundle);return}
   if(path==='/fixture/control'){const input=await readBody(req);mode=input.mode;if(mode==='conflict'){const f=files.get('src/data/profile.json'),p=JSON.parse(f.content);p.zh.intro='Remote fixture change';f.content=JSON.stringify(p,null,2)+'\n';f.sha=hash(f.content)}json(res,{mode});return}

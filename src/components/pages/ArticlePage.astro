@@ -6,7 +6,7 @@ import PostLayout from '@/layouts/BlogPost.astro'
 
 type Props = {
   post: CollectionEntry<'blog'|'blogEn'>
-  posts: CollectionEntry<'blog'>[] | CollectionEntry<'blogEn'>[]
+  posts: (CollectionEntry<'blog'> | CollectionEntry<'blogEn'>)[]
 }
 
 const { post, posts } = Astro.props
