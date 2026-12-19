@@ -11,7 +11,6 @@ import dockerfile from '@shikijs/langs/dockerfile'
 import toml from '@shikijs/langs/toml'
 import diff from '@shikijs/langs/diff'
 import { codeThemes } from './code-themes'
-export { enhanceArticle } from './article-interactions'
 import { transformerNotationDiff, transformerNotationHighlight } from '../plugins/shiki-official-transformers'
 const extraLanguages={rust,go,latex,csharp,kotlin,swift,powershell,dockerfile,toml,diff}
 let highlighter:ReturnType<typeof createHighlighter>|undefined

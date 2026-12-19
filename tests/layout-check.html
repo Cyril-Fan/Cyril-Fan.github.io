@@ -41,8 +41,51 @@ async function check(path,en,dark,width,keep=false){
   n++;results.textContent=n+' layouts · '+fail+' issues'
   if(!keep)box.remove()
 }
-for(const width of widths)for(const en of [false,true])for(const dark of [false,true])for(const page of pages){
-  await check(page,en,dark,width,params.has('page'))
+async function languageCheck(width,page,selector,more=false){
+  const frame=document.createElement('iframe')
+  frame.width=width;frame.height=620
+  const loaded=()=>new Promise(resolve=>frame.onload=resolve)
+  const start=loaded()
+  frame.src='/'+page;stage.append(frame);await start
+  const doc=()=>frame.contentDocument
+  const settle=async()=>{
+    await doc().fonts.ready
+    const enter=doc().getAnimations().filter(a=>a.animationName==='fade-in-up')
+    await Promise.allSettled(enter.map(a=>a.finished))
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  }
+  await settle()
+  if(more){
+    doc().querySelector('[data-load-more]').click()
+    await settle()
+  }
+  const target=()=>doc().querySelector(selector)
+  const offset=()=>target().getBoundingClientRect().top
+  frame.contentWindow.scrollTo({top:offset()-120,behavior:'instant'})
+  await settle()
+  for(const lang of ['en','zh']){
+    const before=offset(),next=loaded()
+    doc().querySelector('#language-switch-btn').click()
+    await next;await settle()
+    const after=offset(),error=Math.abs(after-before)
+    const ok=doc().documentElement.lang.startsWith(lang)&&error<3&&!target().hidden&&frame.contentWindow.scrollY>0
+    if(!ok)fail++
+    n++;results.textContent=n+' switches · '+fail+' issues'
+    errors.textContent+=[ok?'OK':'FAIL',width,lang,selector,before.toFixed(1),after.toFixed(1)].join(' ')+'\n'
+  }
+  frame.remove()
+}
+if(params.has('switch')){
+  for(const width of [390,430,1280]){
+    await languageCheck(width,'about/','#tools')
+    await languageCheck(width,'links/','#apply-links')
+    await languageCheck(width,'links/','.feed-article:nth-child(12)',true)
+    await languageCheck(width,'blog/migration-check/','[data-article-body] table')
+  }
+}else{
+  for(const width of widths)for(const en of [false,true])for(const dark of [false,true])for(const page of pages){
+    await check(page,en,dark,width,params.has('page'))
+  }
 }
 results.textContent+=' · Complete'
 </script></html>

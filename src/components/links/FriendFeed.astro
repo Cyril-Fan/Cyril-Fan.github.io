@@ -87,6 +87,10 @@ const updateTime = lastUpdated ? new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN',
         if (more) more.hidden = cards.length <= count
         if (status) status.textContent = en ? `Showing ${Math.min(count,cards.length)} of ${cards.length} posts.` : `已显示 ${Math.min(count,cards.length)} / ${cards.length} 篇文章。`
       }
+      this.addEventListener('restore-feed', event => {
+        count = Math.max(pageSize, Math.ceil((event as CustomEvent<number>).detail / pageSize) * pageSize)
+        paginate()
+      }, { signal })
       const showRows = (data: FeedData) => {
         const key = contentKey(data)
         pendingFeed = undefined

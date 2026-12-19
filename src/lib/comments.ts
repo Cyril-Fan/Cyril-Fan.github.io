@@ -72,6 +72,10 @@ export class SiteComments extends HTMLElement {
     this.el('[data-unconfigured]').hidden = !!this.client
     if (!this.client) return
     const options = { signal:this.lifetime.signal }
+    this.addEventListener('restore-comment', event => {
+      const id = (event as CustomEvent<string>).detail.replace(/^comment-/, '')
+      this.expandedComments.add(id)
+    }, { ...options, once: true })
     this.el('form[data-compose]').addEventListener('submit',event=>{event.preventDefault(); void this.submit()},options)
     this.el('[data-refresh]').addEventListener('click',()=>void this.load(false,true),options)
     this.el('[data-apply-update]').addEventListener('click',()=>void this.load(false,true),options)

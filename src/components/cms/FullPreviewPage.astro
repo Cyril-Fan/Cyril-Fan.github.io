@@ -65,7 +65,8 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   }
 </style>
 <script>
-  import { enhanceArticle, renderArticleDocument } from '../../lib/content-render'
+  import { renderArticleDocument } from '../../lib/content-render'
+  import { enhanceArticle } from '../../lib/article-interactions'
   import {
     academicHeadings,
     articleMinutes,

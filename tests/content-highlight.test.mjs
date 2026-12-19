@@ -7,7 +7,10 @@ import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 await mkdir('work',{recursive:true})
 const path='work/highlight-test-'+randomUUID()+'.mjs'
-await build({entryPoints:['src/lib/content-render.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
+await build({stdin:{
+  contents:"export * from './src/lib/content-render.ts';export {enhanceArticle} from './src/lib/article-interactions.ts'",
+  resolveDir:process.cwd()
+},bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
 const {highlightCode,renderArticleDocument,enhanceArticle}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
 
 test('code copy briefly confirms success and restarts its timer without changing the code',async t=>{

@@ -29,44 +29,6 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
   </head>
 
   <body class='flex justify-center bg-background'>
-    <!-- <div
-      id='gradient-background'
-      class='pointer-events-none fixed h-screen w-screen blur-2xl transition-opacity duration-1000'
-    >
-      <div
-        class='absolute right-[25%] top-[-90%] h-full w-[75%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[25%] top-[-90%] h-full w-[75%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute right-[25%] top-[-85%] h-full w-[55%] rounded-full bg-gradient-to-b from-purple-300 via-blue-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[25%] top-[-85%] h-full w-[55%] rounded-full bg-gradient-to-b from-indigo-300 via-orange-300 to-transparent opacity-40 dark:opacity-25'
-      >
-      </div>
-      <div
-        class='absolute left-[-25%] top-[-75%] h-full w-[65%] rounded-full bg-gradient-to-b from-blue-300 via-pink-300 to-transparent opacity-30 dark:opacity-20'
-      >
-      </div>
-      <div
-        class='absolute right-[-25%] top-[-75%] h-full w-[65%] rounded-full bg-gradient-to-b from-purple-300 via-blue-300 to-transparent opacity-30 dark:opacity-20'
-      >
-      </div>
-      <div
-        class='absolute left-[-30%] top-[-85%] h-full w-[85%] rounded-full bg-gradient-to-b from-indigo-300 via-orange-300 to-transparent opacity-60 dark:opacity-30'
-      >
-      </div>
-      <div
-        class='absolute right-[-30%] top-[-85%] h-full w-[85%] rounded-full bg-gradient-to-b from-orange-300 via-indigo-300 to-transparent opacity-60 dark:opacity-30'
-      >
-      </div>
-    </div> -->
-
     {
       highlightColor && (
         <div
@@ -231,174 +193,12 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
         background: #ffe082;
         background: radial-gradient(circle, #ffd54f 0%, #ffe082 100%);
       }
-
-      /* 图形加速检测弹窗样式 */
-      :global(.graphics-warning-overlay) {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.6);
-        backdrop-filter: blur(8px);
-        z-index: 10000;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
-        opacity: 0;
-        animation: fadeIn 0.4s ease-out forwards;
-      }
-
-      :global(.graphics-warning-dialog) {
-        background: hsl(var(--background));
-        color: hsl(var(--foreground));
-        padding: 32px;
-        border-radius: 20px;
-        max-width: 520px;
-        margin: 20px;
-        box-shadow:
-          0 20px 50px rgba(0, 0, 0, 0.3),
-          0 0 0 1px hsl(var(--border) / 0.1);
-        backdrop-filter: blur(20px);
-        transform: translateY(20px) scale(0.95);
-        animation: slideUp 0.4s ease-out 0.1s forwards;
-        border: 1px solid hsl(var(--border) / 0.2);
-      }
-
-      :global(.dark .graphics-warning-dialog) {
-        box-shadow:
-          0 20px 50px rgba(0, 0, 0, 0.5),
-          0 0 0 1px rgba(255, 255, 255, 0.1);
-      }
-
-      :global(.graphics-warning-header) {
-        display: flex;
-        align-items: center;
-        margin-bottom: 20px;
-        gap: 16px;
-      }
-
-      :global(.graphics-warning-icon) {
-        font-size: 32px;
-        background: linear-gradient(135deg, #f59e0b, #f97316);
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.3));
-      }
-
-      :global(.graphics-warning-icon.error) {
-        background: linear-gradient(135deg, #ef4444, #dc2626);
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        filter: drop-shadow(0 2px 4px rgba(239, 68, 68, 0.3));
-      }
-
-      :global(.graphics-warning-title) {
-        margin: 0;
-        font-size: 20px;
-        font-weight: 700;
-        background: linear-gradient(135deg, hsl(var(--foreground)), hsl(var(--foreground) / 0.8));
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-      }
-
-      :global(.graphics-warning-content) {
-        line-height: 1.7;
-        margin-bottom: 28px;
-        color: hsl(var(--muted-foreground));
-        font-size: 15px;
-      }
-
-      :global(.graphics-warning-content strong) {
-        color: hsl(var(--foreground));
-        font-weight: 600;
-      }
-
-      :global(.graphics-warning-list) {
-        margin: 16px 0;
-        padding-left: 0;
-        list-style: none;
-      }
-
-      :global(.graphics-warning-list li) {
-        position: relative;
-        padding-left: 20px;
-        margin-bottom: 8px;
-        color: hsl(var(--muted-foreground));
-      }
-
-      :global(.graphics-warning-list li::before) {
-        content: '•';
-        position: absolute;
-        left: 0;
-        color: hsl(var(--primary));
-        font-weight: bold;
-      }
-
-      :global(.graphics-warning-actions) {
-        display: flex;
-        gap: 12px;
-        justify-content: flex-end;
-      }
-
-      :global(.graphics-warning-btn) {
-        background: hsl(var(--primary));
-        color: hsl(var(--primary-foreground));
-        border: none;
-        padding: 12px 24px;
-        border-radius: 12px;
-        cursor: pointer;
-        font-size: 14px;
-        font-weight: 600;
-        transition: all 0.2s ease;
-        position: relative;
-        overflow: hidden;
-      }
-
-      :global(.graphics-warning-btn::before) {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: -100%;
-        width: 100%;
-        height: 100%;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-        transition: left 0.5s ease;
-      }
-
-      :global(.graphics-warning-btn:hover::before) {
-        left: 100%;
-      }
-
-      :global(.graphics-warning-btn:hover) {
-        transform: translateY(-1px);
-        box-shadow: 0 8px 20px hsl(var(--primary) / 0.3);
-      }
-
-      :global(.graphics-warning-btn:active) {
-        transform: translateY(0);
-      }
-
-      @keyframes fadeIn {
-        to {
-          opacity: 1;
-        }
-      }
-
-      @keyframes slideUp {
-        to {
-          transform: translateY(0) scale(1);
-        }
-      }
     </style>
 
     <script>
       document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('click', (e) => {
+          if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
           const target = e.target as HTMLElement
           const link = target.closest('a[href^="#"]') as HTMLAnchorElement
 
@@ -409,14 +209,15 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
           const href = link.getAttribute('href')
           if (!href || href === '#') return
 
-          const targetId = href.substring(1)
+          let targetId = href.slice(1)
+          try { targetId = decodeURIComponent(targetId) } catch { /* Literal percent in an ID. */ }
           const targetElement = document.getElementById(targetId)
 
           if (!targetElement) return
 
           e.preventDefault()
 
-          history.pushState(null, '', href)
+          if (location.hash !== href) history.pushState(null, '', href)
 
           targetElement.scrollIntoView({
             behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -426,24 +227,6 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
       })
     </script>
 
-    <!-- <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        const originalTitle = document.title
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) {
-            document.title = 'ฅ^•ﻌ•^ฅ 主人快回来吧~'
-          } else {
-            document.title = originalTitle
-          }
-        })
-        window.addEventListener('blur', () => {
-          document.title = 'ฅ^•ﻌ•^ฅ 主人快回来吧~'
-        })
-        window.addEventListener('focus', () => {
-          document.title = originalTitle
-        })
-      })
-    </script> -->
 
     <script>
       document.addEventListener('DOMContentLoaded', () => {

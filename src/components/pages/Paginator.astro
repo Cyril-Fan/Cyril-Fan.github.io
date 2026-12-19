@@ -1,5 +1,4 @@
 ---
-// src/components/PaginationMinimal.astro
 interface PageUrlInfo {
   current: string
   prev?: string
@@ -16,57 +15,17 @@ interface Props {
 
 const { currentPage, lastPage, url } = Astro.props
 
-function getPageNumbers(current: number, last: number): (number | '...')[] {
-  if (last <= 1) {
-    return [] 
-  }
-
-  const delta = 2 
-  const rangeWithDots: (number | '...')[] = []
-  let l: number | undefined
-
-  rangeWithDots.push(1) 
-
-  for (let i = Math.max(2, current - delta); i <= Math.min(last - 1, current + delta); i++) {
-    if (i > 2 && l === undefined) {
-      rangeWithDots.push('...')
-    }
-    rangeWithDots.push(i)
-    l = i
-  }
-
-  if (last > 1) {
-    if (l !== undefined && l < last - 1) {
-      rangeWithDots.push('...')
-    }
-    rangeWithDots.push(last)
-  }
-
-  const simpleRange: (number | '...')[] = []
-  const left = current - delta
-  const right = current + delta + 1
-  let lastAdded: number | '...' | undefined
-
-  for (let i = 1; i <= last; i++) {
-    if (i === 1 || i === last || (i >= left && i < right)) {
-      if (lastAdded !== undefined && typeof lastAdded === 'number' && i > lastAdded + 1) {
-        if (simpleRange[simpleRange.length - 1] !== '...') {
-          simpleRange.push('...')
-        }
-      }
-      simpleRange.push(i)
-      lastAdded = i
-    } else if (lastAdded !== '...' && (i < left || i >= right)) {
-      if (simpleRange[simpleRange.length - 1] !== '...') {
-        simpleRange.push('...')
-        lastAdded = '...'
-      }
-    }
-  }
-
-  return simpleRange
+// Show the endpoints and two neighbors. A single omitted page is itself a useful link.
+function getPageNumbers(current: number, last: number) {
+  const pages: (number | '...')[] = [1]
+  const first = Math.max(2, current - 2)
+  const end = Math.min(current + 2, last - 1)
+  if (first > 2) pages.push(first === 3 ? 2 : '...')
+  for (let n = first; n <= end; n++) pages.push(n)
+  if (end < last - 1) pages.push(end === last - 2 ? last - 1 : '...')
+  if (last > 1) pages.push(last)
+  return pages
 }
-
 const pageNumbers = getPageNumbers(currentPage, lastPage)
 
 function replacePageInUrl(currentUrl: string, page: number): string {

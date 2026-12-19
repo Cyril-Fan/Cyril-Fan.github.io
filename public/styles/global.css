@@ -7,6 +7,11 @@ html.dark {
   color-scheme: dark;
 }
 
+html[data-restoring-language] {
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+
 /* Animation */
 @keyframes fade-in-up {
   0% {

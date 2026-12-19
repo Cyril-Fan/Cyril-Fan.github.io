@@ -2,7 +2,7 @@
 import config from '@/site-config'
 import { Icon } from '@/components/user'
 import LanguageSwitch from '@/components/user/LanguageSwitch.astro'
-import { getRelativeLocaleUrl } from 'astro:i18n'
+import { getLocalizedUrl } from '../../utils/localized-url'
 const english = Astro.currentLocale === 'en'
 const brandTitle = config.header?.title || config.title
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/'
@@ -16,15 +16,6 @@ const categoryOrder = ['all', ...blogSections]
 const categories = categoryOrder
   .map(cat => ({ slug: cat, name: categoryMap[cat] }))
 
-// 处理 trailingSlash: 'never' 配置的辅助函数
-function getLocalizedUrl(locale: string | undefined, path: string) {
-  let url = getRelativeLocaleUrl(locale || 'zh', path)
-  // 移除尾部斜杠（除了根路径 /）
-  if (url !== '/' && url.endsWith('/')) {
-    url = url.slice(0, -1)
-  }
-  return url
-}
 
 function getAriaCurrent(link: string): 'page' | 'location' | undefined {
   const target = getLocalizedUrl(Astro.currentLocale, link)
@@ -171,7 +162,7 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
       this.classList.toggle('not-top', preScrollY > 20)
       window.addEventListener('scroll', () => {
         this.classList.toggle('not-top', window.scrollY > 20)
-        this.dataset.show = (window.scrollY < 600 || window.scrollY < preScrollY).toString()
+        this.dataset.show = (document.documentElement.hasAttribute('data-restoring-language') || window.scrollY < 600 || window.scrollY < preScrollY).toString()
         preScrollY = window.scrollY
       }, { passive: true, signal })
 

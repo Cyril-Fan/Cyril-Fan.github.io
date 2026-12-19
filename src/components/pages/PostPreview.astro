@@ -3,7 +3,7 @@ import { tagUrl, readingTime } from "../../lib/blog-presentation"
 import { contentImage } from '../../lib/content-image'
 import type { CollectionEntry } from 'astro:content'
 import type { HTMLTag, Polymorphic } from 'astro/types'
-import { getRelativeLocaleUrl } from 'astro:i18n'
+import { getLocalizedUrl } from '../../utils/localized-url'
 
 import { cn } from '@/utils'
 import { Button, FormattedDate, Icon } from '@/components/user'
@@ -31,14 +31,6 @@ const heroImageProps = data.heroImage ? {
   height: data.heroImage.height || 630
 } : undefined
 
-function getLocalizedUrl(locale: string | undefined, path: string) {
-  let url = getRelativeLocaleUrl(locale || 'zh', path)
-  // 移除尾部斜杠（除了根路径 /）
-  if (url !== '/' && url.endsWith('/')) {
-    url = url.slice(0, -1)
-  }
-  return url
-}
 ---
 
 <li

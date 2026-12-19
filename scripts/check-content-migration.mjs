@@ -86,11 +86,17 @@ A footnote[^1].
     assert.equal(cmsHTML.querySelector('script[data-cms-unsafe]'),null,'Raw HTML never executes in CMS posts')
     const html = await readFile(join(output,locale,'blog/migration-check/index.html'),'utf8')
     const doc = parse(html)
+    const other = locale ? '' : '/en'
+    assert.equal(doc.querySelector('#language-switch-btn').getAttribute('href'), other+'/blog/migration-check')
     assert.equal(doc.querySelector('meta[property="article:published_time"]').getAttribute('content'),'2026-10-18T00:00:00.000Z')
     assert.equal(doc.querySelector('meta[property="article:modified_time"]').getAttribute('content'),'2026-10-24T00:00:00.000Z')
     for(const link of doc.querySelectorAll('.article-tags a')) {
       const target=decodeURIComponent(link.getAttribute('href')).replace(/^\//,'')
-      assert.ok((await readFile(join(output,target,'index.html'),'utf8')).includes('迁移验收文章') || locale)
+      const tagPage = await readFile(join(output,target,'index.html'),'utf8')
+      assert.ok(tagPage.includes('迁移验收文章') || locale)
+      const translated=decodeURIComponent(parse(tagPage).querySelector('#language-switch-btn').getAttribute('href'))
+      assert.equal(translated, other+'/'+target.slice(locale.length))
+      await access(join(output, translated, 'index.html'))
     }
     assert.ok(doc.querySelector('.content-side-column a[href="#comments"]'))
     assert.ok(doc.querySelector('.mobile-toc a[href="#comments"]'))
