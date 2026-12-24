@@ -1,6 +1,6 @@
 import { REPOSITORY, decodeBase64, encodeBase64, fileReferences, pathKind, type Change } from '../../supabase/functions/_shared/git-content'
 export type LocalFile = Change & { baseText: string | null; revision: number; title?: string; mediaOwners?:string[]; autoRemovedFor?:string; autoRemovedBy?:string }
-export type Submission = { requestId:string; baseHead:string; changes:Change[]; revisions:Record<string,number>; commitSha?:string; state:string; runUrl?:string; files?:{path:string;sha:string|null}[] }
+export type Submission = { requestId:string; baseHead:string; changes:Change[]; revisions:Record<string,number>; commitSha?:string; state:string; uncertain?:boolean; phase?:'building'|'confirming'|'unknown'; runUrl?:string; files?:{path:string;sha:string|null}[] }
 export type Workspace = { id:string; owner:string; repository:string; updated:string; files:LocalFile[]; submission?:Submission }
 
 export const mediaUseLock=(owner:string)=>'cyril-editor-media:'+REPOSITORY+':'+owner
@@ -202,4 +202,30 @@ export function markCommitted(files:LocalFile[],submission:Submission,results:{p
     next.push({...file,baseSha:result.sha,baseText:sent.content})
   }
   return next
+}
+
+type Store = Pick<LocalContentStore,'save'|'remove'>
+/** Serialize writes and collapse only pending writes for the same open workspace.
+ * Each caller waits for the actual write, including any replacement snapshot. */
+export class WorkspaceWriter {
+  private pending?: {value:Workspace;store:Store}
+  private tail:Promise<void>=Promise.resolve()
+  save(store:Store,space:Workspace){
+    const value:Workspace={...space,files:space.files.map(file=>({...file,...(file.mediaOwners?{mediaOwners:file.mediaOwners.slice()}:{})}))}
+    if(space.submission)value.submission={...space.submission}
+    if(this.pending?.store===store&&this.pending.value.id===value.id){
+      this.pending.value=value
+      return this.tail
+    }
+    const entry={store,value}
+    this.pending=entry
+    this.tail=this.tail.catch(()=>{}).then(async()=>{
+      if(this.pending===entry)this.pending=undefined
+      const snapshot=entry.value
+      if(!snapshot.files.length&&(!snapshot.submission||snapshot.submission.state==='live'))
+        await store.remove(snapshot.id)
+      else await store.save(snapshot)
+    })
+    return this.tail
+  }
 }

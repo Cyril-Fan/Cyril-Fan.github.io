@@ -15,7 +15,7 @@ await import(pathToFileURL(process.cwd()+'/'+bundle));await unlink(bundle)
 const profile=JSON.stringify({...JSON.parse(await readFile('src/data/profile.json','utf8')),photo:'/media/profile.webp',avatar:'/media/profile.webp'})
 const academic=await readFile('src/data/academic.json','utf8')
 const avatar=await (await import('sharp')).default({create:{width:2,height:2,channels:4,background:'#abc'}}).webp({lossless:true}).toBuffer()
-function fixture(t,{owner=true,race=false,uncertain=false,failImage=false,live=false,buildFailed=false}={}){
+function fixture(t,{owner=true,race=false,uncertain=false,failImage=false,live=false,buildFailed=false,runEvent="push",mediaIndex=null}={}){
  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original})
  env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'private-server-key',CMS_GITHUB_TOKEN:'private-pat'}
  let deployedMarker=null;let head='1'.repeat(40),seq=2,updates=0,commits=0,history=[],lost=false
@@ -32,6 +32,7 @@ function fixture(t,{owner=true,race=false,uncertain=false,failImage=false,live=f
      if(u.pathname==='/auth/v1/user')return response({id:'owner-1'})
      throw Error('Unexpected Supabase call '+u.pathname)
    }
+   if(u.origin==='https://cyril-fan.top'&&u.pathname.endsWith('media-references.json'))return response(mediaIndex)
    if(u.origin==='https://cyril-fan.top')return deployedMarker?response(deployedMarker):live&&current().has('public/data/cms-release.json')?new Response(blobs.get(current().get('public/data/cms-release.json'))):response({})
    assert.equal(u.origin,'https://api.github.com')
    if(p==='/git/ref/heads/main')return response({object:{sha:head}})
@@ -44,7 +45,7 @@ function fixture(t,{owner=true,race=false,uncertain=false,failImage=false,live=f
      const [base,target]=p.slice('/compare/'.length).split('...');const ancestor=(from,to)=>{for(let c=to;c;c=commitData.get(c)?.parent)if(c===from)return true;return false}
      return response({status:base===target?'identical':ancestor(base,target)?'ahead':ancestor(target,base)?'behind':'diverged'})
    }
-   if(p.includes('/actions/'))return response({workflow_runs:[{status:'completed',conclusion:buildFailed?'failure':'success',html_url:'https://github.com/Cyril-Fan/Cyril-Fan.github.io/actions'}]})
+   if(p.includes('/actions/'))return response({workflow_runs:[{event:'schedule',status:'completed',conclusion:'success'},{event:runEvent,status:'completed',conclusion:buildFailed?'failure':'success',html_url:'https://github.com/Cyril-Fan/Cyril-Fan.github.io/actions'}]})
    if(p==='/git/blobs'){
      if(failImage&&body.encoding==='base64')return response({},503)
      const bytes=Buffer.from(body.content,body.encoding==='base64'?'base64':'utf8'),sha=hash(bytes);blobs.set(sha,bytes);return response({sha})
@@ -77,7 +78,7 @@ test('one atomic selected-file commit preserves unrelated files and separates li
  const status=await f.call({action:'status',requestId:id,commitSha:r.commitSha});assert.equal(status.state,'committed')
 })
 test('uncertain network result safely retries the same request without another commit',async t=>{
- const f=fixture(t,{uncertain:true}),id=randomUUID(),changes=[f.changed()],head=f.head;assert.equal((await f.publish(changes,id,head)).status,400);assert.equal(f.updates,1);assert.equal((await f.publish(changes,id,head)).state,'committed');assert.equal(f.commits,1)
+ const f=fixture(t,{uncertain:true}),id=randomUUID(),changes=[f.changed()],head=f.head;assert.equal((await f.publish(changes,id,head)).status,504);assert.equal(f.updates,1);assert.equal((await f.publish(changes,id,head)).state,'committed');assert.equal(f.commits,1)
 })
 test('conflicts return remote text; branch races never force push',async t=>{
  const f=fixture(t,{race:true}),change=f.changed();const conflict=await f.publish([{...change,baseSha:'a'.repeat(40)}]);assert.equal(conflict.status,409);assert.equal(conflict.detail[0].current,profile)
@@ -142,4 +143,29 @@ test('published media index scans each tracked source once, without exposing its
  const refs=await indexMedia([a,b,...Object.keys(files)],async p=>{reads++;return files[p]})
  assert.equal(reads,2)
  assert.deepEqual(refs,{[a]:['src/a.astro','public/links.json'],[b]:['public/links.json']})
+})
+
+test('an unrelated failed refresh cannot flag a content commit as failed',async t=>{
+ const f=fixture(t,{buildFailed:true,runEvent:'schedule'}),id=randomUUID(),r=await f.publish(undefined,id)
+ const status=await f.call({action:'status',requestId:id,commitSha:r.commitSha})
+ assert.equal(status.state,'committed');assert.equal(status.deploy,null)
+})
+
+test('published media index never discloses bodies or hidden metadata',async()=>{
+ const {indexMedia}=await import('../scripts/index-media.mjs')
+ const docs={},visible='src/content/blogs/tech/post/index.md',hidden='src/content/blogs/tech/draft/index.md'
+ await indexMedia([visible,hidden],async path=>'---\ntitle: '+(path===visible?'Title':'Hidden')+'\ndraft: '+(path===hidden)+'\n---\nPrivate body',docs)
+ assert.deepEqual(Object.keys(docs),[visible])
+ assert.equal(docs[visible].title,'Title')
+ assert.doesNotMatch(JSON.stringify(docs),/Private body|Hidden/)
+})
+for(const stale of [false,true])test('image index '+(stale?'stale fallback':'overlays the selected files'),async t=>{
+ const path='public/media/shared.webp',post='src/content/blogs/demo/index.md'
+ const f=fixture(t,{mediaIndex:{version:2,head:(stale?'2':'1').repeat(40),references:{[path]:stale?[]:[post]}}})
+ const remove={path,baseSha:hash(avatar),encoding:'base64',content:null}
+ assert.equal((await f.publish([remove])).status,409)
+ const removePost={path:post,baseSha:hash(f.files.get(post)),content:null}
+ const extra={path:'src/content/blogs/tech/test/index.md',baseSha:null,content:'---\ntitle: T\ndescription: test\ncategory: tech\npublishDate: 2026-11-01\n---\n![shared](/media/shared.webp)'}
+ assert.equal((await f.publish([remove,removePost,extra])).status,409)
+ assert.equal((await f.publish([remove,removePost])).state,'committed')
 })

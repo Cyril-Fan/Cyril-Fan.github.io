@@ -42,7 +42,6 @@ jobs:
       - name: Refresh data and compare with the deployed revision
         id: refresh
         run: |
-          node scripts/index-media.mjs
           npm run refresh:data
           node scripts/refresh-decision.mjs
         env:
@@ -51,6 +50,7 @@ jobs:
         if: steps.refresh.outputs.publish == 'true'
         run: |
           node --test tests/contribution-snake.test.mjs tests/github-calendar.test.mjs
+          node scripts/index-media.mjs
           npm exec -- astro build
       - uses: actions/upload-pages-artifact@v4
         if: steps.refresh.outputs.publish == 'true'
@@ -61,16 +61,30 @@ jobs:
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check current main before publishing any artifact
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_SHA" = "$head" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping superseded or non-main build $GITHUB_SHA"
+          fi
       - name: Deploy to GitHub Pages
+        if: steps.current.outputs.publish == 'true'
         id: deployment
         uses: actions/deploy-pages@v5
       - name: Check the public commit and data snapshot
+        if: steps.current.outputs.publish == 'true'
         env:
           SNAPSHOT: ${{ needs.build.outputs.snapshot }}
         run: |

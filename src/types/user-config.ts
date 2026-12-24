@@ -17,18 +17,17 @@ export const UserConfigSchema = z.object({
   favicon: z.string().optional(),
   titleDelimiter: z.string().default('•'),
   prerender: z.boolean().default(true),
-  npmCDN: z.string().default('https://esm.sh'),
-  
+
   // 样式配置
   customCss: z.string().array().optional().default([]),
   head: HeadConfigSchema().optional(),
-  
+
   // Logo 配置
   logo: LogoConfigSchema().optional(),
-  
+
   // 语言配置
   locale: LocaleConfigSchema(),
-  
+
   // 头部配置
   header: z.object({
     title: z.string().optional(),
@@ -37,7 +36,7 @@ export const UserConfigSchema = z.object({
       link: z.string()
     })).optional()
   }).optional(),
-  
+
   // 脚部配置
   footer: z.object({
     registration: z.object({
@@ -48,29 +47,22 @@ export const UserConfigSchema = z.object({
     credits: z.boolean().optional().default(true),
     social: z.record(z.string(), z.string()).optional()
   }).optional(),
-  
+
   // 内容配置
   content: z.object({
     externalLinksContent: z.string().optional().default(' ↗'),
     blogPageSize: z.number().optional().default(BLOG_PAGE_SIZE),
-    externalLinkArrow: z.boolean().optional().default(true),
-    share: z.array(z.string()).optional()
   }).optional(),
-  
+
   // 个人信息配置
   personal: z.object({
-    githubUsername: z.string().optional(),
     email: z.string().optional(),
-    googleScholar: z.string().optional(),
     blogStartDate: z.string().optional(),
     domains: z.object({
       main: z.string(),
-      githubPages: z.string().optional(),
-      cloudflare: z.string().optional(),
-      friendCircle: z.string().optional()
     }).optional()
   }).optional(),
-  
+
   // 集成配置
   integ: IntegrationConfigSchema()
 })

@@ -57,9 +57,10 @@ npm run preview
 
 | 内容 | 维护位置 |
 | --- | --- |
-| 站点名、邮箱、GitHub、域名、导航、集成开关 | `src/site.config.ts` |
+| 站点名、域名、导航、页脚仓库与集成开关 | `src/site.config.ts` |
+| 个人邮箱、GitHub 用户名和社交链接 | 后台“首页与关于” → `src/data/profile.json` |
 | 双语首页与关于 | 后台“首页与关于”；发布为 `src/data/profile.json` |
-| 研究与项目 | 后台“学术与项目”；直接编辑 src/data/academic.json，复用 Axi 论文与项目组件 |
+| 研究与项目 | 后台“学术与项目” → `src/data/academic.json`，关于页默认沿用同语言的研究兴趣 |
 | 博客文章 | 后台“博客” → 分类 → 文章，发布为 `src/content/blogs/<research|tech|daily>/<slug>/index.md` 和可选 `index-en.md` |
 | 主页与评论站长头像 | 后台“首页与关于”维护 `src/data/profile.json` 的 `avatar`，构建生成各尺寸展示图和固定的 `/avatar/avatar.png` |
 | 关于页照片 | 后台“首页与关于”的照片字段；空值隐藏照片，替换通过图片库同步引用 |

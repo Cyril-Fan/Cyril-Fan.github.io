@@ -1,10 +1,10 @@
 import { BLOG_PAGE_SIZE } from '../supabase/functions/_shared/content-rules'
-import type { CardListData, Config, IntegrationUserConfig, ThemeUserConfig } from './types'
+import type { CardListData, Config, IntegrationUserConfig } from './types'
 import profile from './data/profile.json'
 
 const brand = 'Cyril Fan'
 
-export const theme: ThemeUserConfig = {
+export const theme: Omit<Config, 'integ'> = {
   // === Basic configuration ===
   /** Title for your website. Will be used in metadata and as browser tab title. */
   title: brand,
@@ -37,9 +37,6 @@ export const theme: ThemeUserConfig = {
   // === Global configuration ===
   titleDelimiter: '•',
   prerender: true,
-  npmCDN: 'https://cdn.jsdelivr.net/npm',
-
-  // in test
   head: [],
   customCss: [],
 
@@ -72,27 +69,17 @@ export const theme: ThemeUserConfig = {
     externalLinksContent: ' ↗',
     /** Blog page size for pagination (optional) */
     blogPageSize: BLOG_PAGE_SIZE,
-    externalLinkArrow: true, // show external link arrow
-    // Currently support weibo, x, bluesky
-    share: ['weibo', 'x', 'bluesky']
   },
 
   /** Personal information configuration */
   personal: {
-    /** Your GitHub username */
-    githubUsername: 'Cyril-Fan',
     /** Your email address */
     email: profile.email,
-    /** Your Google Scholar profile URL */
-    googleScholar: '',
     /** Blog start date for statistics */
     blogStartDate: '2026-10-18',
     /** Domain configuration */
     domains: {
       main: 'cyril-fan.top',
-      // githubPages: '',
-      // cloudflare: '',
-      // friendCircle: '',
     },
   }
 }
@@ -100,15 +87,6 @@ export const theme: ThemeUserConfig = {
 export const integ: IntegrationUserConfig = {
   // Enable page search function
   pagefind: true,
-  // Add a random quote to the footer (default on homepage footer)
-  quote: {
-    // https://developer.hitokoto.cn/sentence/#%E8%AF%B7%E6%B1%82%E5%9C%B0%E5%9D%80
-    // server: 'https://v1.hitokoto.cn/?c=i',
-    // target: (data) => (data as { hitokoto: string }).hitokoto || 'Error'
-    // https://github.com/lukePeavey/quotable
-    server: '',
-    target: `(data) => data[0].content || 'Error'`
-  },
   // Tailwindcss typography
   typography: {
     // https://github.com/tailwindlabs/tailwindcss-typography
@@ -147,7 +125,7 @@ export const terms: CardListData = {
   ]
 }
 
-const config = { ...theme, integ } as Config
+const config: Config = { ...theme, integ }
 export const englishTerms: CardListData = {
   title: 'Using the site and its content',
   list: [

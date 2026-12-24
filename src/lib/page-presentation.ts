@@ -1,3 +1,4 @@
+import { SITE_TIME_ZONE } from '../../supabase/functions/_shared/content-rules.ts'
 import { Icons } from '../libs/icons'
 import { articleMarkdown } from './article-markdown'
 import { readingTime, tagUrl } from './blog-presentation'
@@ -25,7 +26,7 @@ export const iconHTML = (name: string) =>
 export const dateHTML = (value: any, en = false) => {
   const d = new Date(value)
   return Number.isFinite(d.valueOf())
-    ? `<time datetime="${d.toISOString()}">${e(new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' }).format(d))}</time>`
+    ? `<time datetime="${d.toISOString()}">${e(new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', { year: 'numeric', month: 'short', day: 'numeric', timeZone: SITE_TIME_ZONE }).format(d))}</time>`
     : '—'
 }
 export function renderArticleHeader(
@@ -173,7 +174,7 @@ export function renderInterests(items: any[] = []) {
 export function renderAcademic(data: any, en = false) {
   const headings = academicHeadings(en),
     h = (n: number) =>
-      `<h2 id="${headings[n].slug}">${headings[n].text}<a class="anchor" href="#${headings[n].slug}">#</a></h2>`,
+      `<h2 id="${headings[n].slug}">${headings[n].text}<a class="anchor" href="#${headings[n].slug}" aria-label="${en?'Link to ':'链接到'}${e(headings[n].text)}">#</a></h2>`,
     empty = (s: string) => `<p class="content-empty">${s}</p>`
   return (
     h(0) +

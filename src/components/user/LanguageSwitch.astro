@@ -6,16 +6,13 @@ const english = Astro.currentLocale === 'en'
 const targetLocale = english ? 'zh' : 'en'
 let targetUrl = otherLanguageUrl(Astro.url.pathname, english)
 // Translated tags and result counts can differ. Fall back to the closest available list.
-if(/^\/(?:en\/)?tags\/.+/.test(Astro.url.pathname)){
+if(/^\/(?:en\/)?(?:blog|tags)\/.+/.test(Astro.url.pathname)){
   const { getBlogCollection, getBlogCollectionEn }=await import('../../utils/server')
-  const { tagSegment }=await import('../../lib/blog-presentation')
+  const { availableTranslation }=await import('../../lib/blog-presentation')
   const { default:config }=await import('@/site-config')
   const { BLOG_PAGE_SIZE }=await import('../../../supabase/functions/_shared/content-rules')
-  const [,segment,page]=targetUrl.match(/\/tags\/([^/]+)(?:\/(\d+))?/)||[]
   const posts=english?await getBlogCollection():await getBlogCollectionEn()
-  const count=posts.filter(p=>p.data.tags.some(tag=>tagSegment(tag)===decodeURIComponent(segment))).length
-  if(!count)targetUrl=english?'/tags':'/en/tags'
-  else if(Number(page)>Math.ceil(count/(config.content?.blogPageSize||BLOG_PAGE_SIZE)))targetUrl=targetUrl.replace(/\/\d+$/,'')
+  targetUrl=availableTranslation(targetUrl,posts,config.content?.blogPageSize||BLOG_PAGE_SIZE)
 }
 const switchLabel = english ? 'Switch to Chinese' : '切换到 English'
 ---

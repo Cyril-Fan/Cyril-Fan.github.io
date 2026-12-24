@@ -1,28 +1,13 @@
 import { z } from 'astro/zod'
 
-import { FriendLinksSchema } from '../schemas/links'
-
 export const IntegrationConfigSchema = () =>
   z.object({
-    links: FriendLinksSchema(),
-
     /**
      * Define whether default site search provider Pagefind is enabled.
      * Set to `false` to disable indexing your site with Pagefind.
      * This will also hide the default search UI if in use.
      */
     pagefind: z.boolean().optional(),
-
-    /**
-     * Add a random quote to the footer (default on homepage footer).
-     * The quote will be fetched from the specified server and the target will be replaced with the quote.
-     */
-    quote: z.object({
-      /** The server to fetch the quote from. */
-      server: z.string(),
-      /** target: string, but (data: unknown) => string */
-      target: z.string()
-    }),
 
     /** Tailwindcss typography */
     typography: z.object({

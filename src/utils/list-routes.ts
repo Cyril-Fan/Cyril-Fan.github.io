@@ -28,7 +28,7 @@ export async function categoryPaths(en:boolean,{paginate}:Options){
     const navigationIndex = navigationCategories.indexOf(normalizedCategory)
     const prevCategory = navigationCategories[(navigationIndex - 1 + navigationCategories.length) % navigationCategories.length]
     const nextCategory = navigationCategories[(navigationIndex + 1) % navigationCategories.length]
-    const props = { uniqueTags, collectionsCount, category, prevCategory, nextCategory, categoryMap }
+    const props = { hasPosts: allCollections.length > 0, uniqueTags, collectionsCount, category, prevCategory, nextCategory, categoryMap }
     const pageSize = config.content?.blogPageSize || BLOG_PAGE_SIZE
 
     if (collections.length === 0) {

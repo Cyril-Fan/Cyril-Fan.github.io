@@ -1,4 +1,4 @@
-import { REPOSITORY, BRANCH, SHA, REQUEST_ID, PROFILE, ACADEMIC, RELEASE, pathKind, validateText, validateImage, decodeBase64, encodeBase64, fileReferences, gitBlobHash, type Change } from '../_shared/git-content.ts'
+import { REPOSITORY, BRANCH, SHA, REQUEST_ID, PROFILE, ACADEMIC, RELEASE, pathKind, validateText, validateImage, decodeBase64, encodeBase64, fileReferences, referenceSource, gitBlobHash, type Change } from '../_shared/git-content.ts'
 declare const Deno: { env: { get(name: string): string | undefined }; serve(handler: (request: Request) => Promise<Response>): void }
 const origins=new Set(['https://cyril-fan.top','https://www.cyril-fan.top'])
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
@@ -30,7 +30,7 @@ export async function handle(request:Request):Promise<Response>{
     if(reader)while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>28*1024*1024){await reader.cancel();throw new HttpError(413,'Request too large')}chunks.push(value)}
     const bytes=new Uint8Array(length);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}chunks=[]
     const input=JSON.parse(decoder.decode(bytes))
-    if(!['list','read','references','publish','status','retry-build'].includes(input.action))throw new HttpError(400,'Unknown operation')
+    if(!['list','read','references','publish','status'].includes(input.action))throw new HttpError(400,'Unknown operation')
     const gh=async(path:string,method='GET',body?:unknown)=>{
       const res=await bounded('https://api.github.com/repos/'+REPOSITORY+path,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})})
       if(!res.ok)throw new HttpError(res.status===409||res.status===422?409:res.status===401||res.status===403?503:502,
@@ -38,27 +38,31 @@ export async function handle(request:Request):Promise<Response>{
       return res.json()
     }
     const current=await gh('/git/ref/heads/'+BRANCH),head=current.object.sha
-    if(input.action==='status'||input.action==='retry-build'){
+    if(input.action==='status'){
       if(!SHA.test(input.commitSha)||!REQUEST_ID.test(input.requestId))throw new HttpError(400,'Invalid submission')
       const submitted=await gh('/commits/'+input.commitSha)
       if(!submitted.commit.message.includes('Content-Request: '+input.requestId+'\n'))throw new HttpError(400,'Submission does not match')
       const compare=await gh('/compare/'+input.commitSha+'...'+head)
       if(!['ahead','identical'].includes(compare.status))throw new HttpError(409,'Submission is not on main')
-      if(input.action==='retry-build'){
-        if(head!==input.commitSha)throw new HttpError(409,'A newer commit exists. Check its deployment instead.')
-        // No duplicate content commit: GitHub Actions rerun needs Actions:write, so
-        // provide its official link rather than expanding the publishing token.
-        return respond({state:'retry-build',url:'https://github.com/'+REPOSITORY+'/actions',message:'Use Re-run jobs on the failed workflow. No content is submitted again.'})
-      }
       let live:any=null
       try{const r=await bounded('https://cyril-fan.top/data/cms-release.json?check='+Date.now());if(r.ok)live=await r.json()}catch{}
       if(live?.release===input.requestId)return respond({state:'live',commitSha:input.commitSha})
       // A later live release also contains this commit when it descends from it.
       const deployedCommit=live?.deployedCommit||live?.head
       if(SHA.test(deployedCommit||'')){const ancestor=await gh('/compare/'+input.commitSha+'...'+deployedCommit);if(['ahead','identical'].includes(ancestor.status))return respond({state:'live',commitSha:input.commitSha})}
+      // Follow the newest main that contains this submission. A snapshot
+      // refresh never proves whether the corresponding content build succeeded.
       let deploy=null
-      try{const r=await bounded('https://api.github.com/repos/'+REPOSITORY+'/actions/workflows/deploy.yml/runs?head_sha='+input.commitSha+'&per_page=3',{headers:{Accept:'application/vnd.github+json'}});if(r.ok){const run=(await r.json()).workflow_runs?.[0];if(run)deploy={status:run.status,conclusion:run.conclusion,url:run.html_url}}}catch{}
-      return respond({state:deploy?.status==='completed'&&deploy.conclusion!=='success'?'build-failed':'committed',commitSha:input.commitSha,deploy})
+      try {
+        const runs='https://api.github.com/repos/'+REPOSITORY+'/actions/workflows/deploy.yml/runs'
+        const r=await bounded(runs+'?branch='+BRANCH+'&head_sha='+head+'&event=push&per_page=1',{headers:{Accept:'application/vnd.github+json'}})
+        if(r.ok){
+          const run=(await r.json()).workflow_runs?.find((item:{event:string})=>item.event==='push')
+          if(run)deploy={status:run.status,conclusion:run.conclusion,url:run.html_url}
+        }
+      } catch { /* Only a public marker confirms deployment. */ }
+      const failed=deploy?.status==='completed'&&['failure','timed_out','action_required','startup_failure'].includes(deploy.conclusion)
+      return respond({state:failed?'build-failed':'committed',commitSha:input.commitSha,deploy})
     }
     const commit=await gh('/git/commits/'+head),tree=await gh('/git/trees/'+commit.tree.sha+'?recursive=1')
     if(tree.truncated)throw new HttpError(413,'Repository tree is too large to validate safely')
@@ -94,11 +98,30 @@ export async function handle(request:Request):Promise<Response>{
       }
       return respond({head,files:result})
     }
+    // Read the deployment index directly, never from the caller. A stale or
+    // missing index falls back to the Git tree, including non-editable source.
+    const readIndex=async()=>{
+      try{
+        const response=await bounded('https://cyril-fan.top/data/media-references.json')
+        if(response.ok){
+          const index=await response.json()
+          if(index.version===2&&index.head===head)return index.references
+        }
+      }catch{ /* Full scan below */ }
+      return null
+    }
+    let index:Promise<Record<string,string[]>|null>|undefined
     const refs=async(path:string,changes:Change[]=[])=>{
       const candidate=new Map<string,string|null>(changes.filter(c=>c.encoding!=='base64').map(c=>[c.path,c.content]))
       const found=[]
       // Include application source: a hard-coded reference is not safe to delete from the UI.
-      const sources=items.filter(x=>/\.(?:mdx?|json|astro|tsx?|jsx?|css|html)$/.test(x.path)&&!['package-lock.json','package.json'].includes(x.path)&&!x.path.startsWith('tests/')&&!x.path.startsWith('supabase/'))
+      const indexed=(await (index??=readIndex()))?.[path]
+      if(Array.isArray(indexed)&&indexed.every(p=>files.has(p)&&referenceSource(p))){
+        const retained=indexed.filter(p=>!candidate.has(p))
+        for(const [file,source] of candidate)if(source&&fileReferences(source,path,file))retained.push(file)
+        return retained
+      }
+      const sources=items.filter(x=>referenceSource(x.path))
       for(let i=0;i<sources.length;i+=8)await Promise.all(sources.slice(i,i+8).map(async file=>{
         const source=candidate.has(file.path)?candidate.get(file.path):await content(file.path)
         if(source&&fileReferences(source,path,file.path))found.push(file.path)
@@ -161,7 +184,8 @@ export async function handle(request:Request):Promise<Response>{
   }catch(e){
     if(e instanceof HttpError)return respond({error:e.message,detail:e.detail},e.status)
     const message=e instanceof Error?e.message:'Unknown error'
-    return respond({error:/network|fetch|timeout|abort|socket/i.test(message)?'Connection interrupted. Keep local changes and retry the same submission; do not create a new request.':message},400)
+    if(/network|fetch|timeout|abort|socket/i.test(message))return respond({error:'Connection interrupted. Retry the same request.'},504)
+    return respond({error:message},400)
   }
 }
 Deno.serve(handle)

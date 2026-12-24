@@ -1,3 +1,4 @@
+import { siteDate } from '../../supabase/functions/_shared/content-rules'
 import { getCollection, type CollectionEntry } from 'astro:content'
 import { sortPosts, orderedPosts, withFallback } from '../lib/blog-presentation'
 
@@ -39,7 +40,7 @@ function getYearFromCollection(
   collection: BlogPostEntry
 ): number | undefined {
   const dateStr = collection.data.publishDate
-  return dateStr ? new Date(dateStr).getUTCFullYear() : undefined
+  return dateStr ? Number(siteDate(new Date(dateStr)).slice(0,4)) : undefined
 }
 
 export function groupCollectionsByYear<T extends BlogPostEntry>(

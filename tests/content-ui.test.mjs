@@ -13,13 +13,14 @@ import * as previewApi from '../src/lib/content-preview.ts'
 import * as blog from '../src/lib/blog-presentation.ts'
 const source=(await readFile('src/lib/content-editor.ts','utf8')).replaceAll('import.meta.env.PUBLIC_SUPABASE_URL',"'https://fixture.invalid'").replaceAll('import.meta.env.PUBLIC_SUPABASE_ANON_KEY',"'fixture-public'")
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+const controlsCode=ts.transpileModule(await readFile('src/lib/editor-controls.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 const localModule={exports:{}}
 Function('module','exports','require',ts.transpileModule(await readFile('src/lib/content-local.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(localModule,localModule.exports,()=>git)
 const profile=await readFile('src/data/profile.json','utf8'),academic=await readFile('src/data/academic.json','utf8'),friends=await readFile('public/links.json','utf8')
 const markup='<content-editor><p data-message></p><p data-gate></p><div data-shell hidden><nav>'+[['profile','首页与关于'],['blog','博客'],['academic','学术与项目'],['friend','友链'],['media','图片']].map(([k,n])=>'<button data-kind="'+k+'">'+n+'</button>').join('')+'</nav><div data-category-tools hidden><button data-back-blog>博客目录</button><span data-category-name></span><button data-create>新建文章</button><button data-create-collection>新建合集</button></div><button data-refresh>刷新</button><button data-review>发布</button><button data-recover>恢复本地副本</button><button data-export>导出</button><button data-import-trigger>从文件恢复</button><input data-import type=file><div class="cms-utilities"><details><summary>备份与恢复</summary></details><div data-search-box><button data-search-toggle>查找内容</button><input data-search><button data-search-clear>清空查找</button></div></div><div class="cms-workspace"><aside class="cms-sidebar"><div data-list></div></aside><div data-editor></div></div><div data-submission></div><p data-save></p></div><dialog><form method=dialog><button>关闭</button></form><div data-dialog></div></dialog></content-editor>'
 
 const tick=async()=>{for(let i=0;i<15;i++)await Promise.resolve();await new Promise(setImmediate)}
-async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',saveHook=async()=>{}}={}){
+async function setup(t,{role='owner',published=null,saved=new Map(),locks,initialStatus='live',saveHook=async()=>{}}={}){
  const dom=new JSDOM(markup,{url:'https://fixture.invalid/admin',runScripts:'outside-only'}),w=dom.window;t.after(()=>w.close())
  w.structuredClone=structuredClone;w.URL.createObjectURL=()=> 'blob:fixture';w.URL.revokeObjectURL=()=>{}
  if(locks)Object.defineProperty(w.navigator,'locks',{value:locks})
@@ -43,14 +44,17 @@ async function setup(t,{role='owner',saved=new Map(),locks,initialStatus='live',
    else throw Error('Unknown action '+input.action)
    return {ok:true,json:async()=>result}
  }
+ const controls={}
+ w.Function('exports','require',controlsCode)(controls,name=>name==='./content-fields'?fields:git)
  w.require=name=>{
+   if(name==='./editor-controls')return controls
    if(name==='./comment-auth')return {getCommentClient:()=>client,COMMENT_AUTH_EVENT:'auth-change'}
    if(name==='./article-markdown')return markdown
    if(name==='./article-interactions')return {enhanceArticle:async()=>{}}
    if(name==='./content-local')return {...localModule.exports,LocalContentStore:MemoryStore,markCommitted}
    if(name==='./content-fields')return fields
    if(name==='./profile-education')return education
-   if(name==='./content-media')return {loadMediaIndex:async()=>null}
+   if(name==='./content-media')return {loadMediaIndex:async()=>published}
    if(name==='./content-publish')return publishApi
    if(name==='./content-preview')return previewApi
    if(name==='./friends')return friendsApi
@@ -724,4 +728,37 @@ test('distant changes omit unrelated paragraphs only in the summary',()=>{
  const result=publishApi.comparison('old\n'+middle+'\nbefore','new\n'+middle+'\nafter')
  assert.match(result[0],/old[\s\S]*before/);assert.match(result[1],/new[\s\S]*after/)
  assert.ok(!result.join('').includes('line 20'))
+})
+
+test('matching release lists metadata and reads only the opened article',async t=>{
+ const path='src/content/blogs/tech/sample/index.md'
+ const ui=await setup(t,{published:{head:'b'.repeat(40),documents:{[path]:{title:'Sample',category:'tech',publishDate:'2026-12-01'}},references:{}}})
+ ui.files.set(path,{path,sha:'e'.repeat(40),encoding:'utf-8',content:git.newArticle().replace('未命名文章','Sample')})
+ await ui.root.refresh();await ui.root.selectView('blog','tech')
+ assert.match(ui.root.querySelector('[data-list]').textContent,/Sample/)
+ assert.equal(ui.calls.filter(c=>c.action==='read'&&c.paths.includes(path)).length,0)
+ await ui.root.open(path)
+ assert.equal(ui.calls.filter(c=>c.action==='read'&&c.paths.includes(path)).length,1)
+})
+
+test('a failed or superseded lazy read keeps the active document and its edits',async t=>{
+ const ui=await setup(t),path='src/content/blogs/tech/remote/index.md'
+ ui.files.set(path,{path,sha:'e'.repeat(40),encoding:'utf-8',content:git.newArticle()})
+ await ui.root.refresh()
+ await ui.root.selectView('academic')
+ ui.fill('zh.interests.1.title','My unsaved interest')
+ const field=ui.root.querySelector('[name="zh.interests.1.title"]')
+ ui.override(async input=>{if(input.action==='read'&&input.paths.includes(path))throw Error('offline')})
+ await assert.rejects(ui.root.open(path),/offline/)
+ assert.equal(ui.root.current,git.ACADEMIC)
+ assert.equal(field.isConnected,true)
+ assert.equal(field.value,'My unsaved interest')
+ let resume
+ ui.override(async input=>{if(input.action==='read'&&input.paths.includes(path))await new Promise(r=>resume=r)})
+ const delayed=ui.root.open(path)
+ await tick()
+ await ui.root.selectView('profile')
+ resume();await delayed
+ assert.equal(ui.root.current,git.PROFILE)
+ assert.match(ui.root.space.files.find(f=>f.path===git.ACADEMIC).content,/My unsaved interest/)
 })

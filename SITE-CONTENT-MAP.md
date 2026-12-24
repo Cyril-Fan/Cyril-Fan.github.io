@@ -40,8 +40,8 @@
 
 | 想改的内容 | 直接维护的位置 | 注意 |
 | --- | --- | --- |
-| 网站标题、作者、邮箱、GitHub 用户名、域名、建站日期 | [`src/site.config.ts`](src/site.config.ts) | 英文元信息同时检查 `description_en` / `author_en` |
-| 首页简介、学生 / 帅哥彩蛋、教育经历、学校链接 | 后台“首页与关于” → `src/data/profile.json` 的 `profile` | [`HomePage.astro`](src/components/home/HomePage.astro) 保留双语布局 |
+| 网站标题、作者、域名、页脚仓库、建站日期 | [`src/site.config.ts`](src/site.config.ts) | 英文元信息同时检查 `description_en` / `author_en` |
+| 首页简介、学生 / 帅哥彩蛋、教育经历、学校链接、邮箱和 GitHub 用户名 | 后台“首页与关于” → `src/data/profile.json` | [`HomePage.astro`](src/components/home/HomePage.astro) 保留双语布局 |
 | 中文 / 英文首页入口 | [`src/pages/index.astro`](src/pages/index.astro)、[`src/pages/en/index.astro`](src/pages/en/index.astro) | 实际界面由 `HomePage.astro` 生成 |
 | 主页头像 | 后台“首页与关于”的头像 | [`src/data/profile.json`](src/data/profile.json) 的 `avatar` 指向 `public/media/` 中唯一源图，旧硬编码头像已移除 |
 | 评论站长头像、对外提供的本站头像地址 | 跟随后台设置的主页头像 | 对外固定为 `https://cyril-fan.top/avatar/avatar.png`；[`src/pages/avatar/avatar.png.ts`](src/pages/avatar/avatar.png.ts) 在构建时从当前头像无损生成 PNG。没有另一份需手动维护的公开头像源文件，不自动跟随 GitHub 账户头像 |
@@ -58,7 +58,7 @@
 
 | 内容 | 中文 | 英文 / 补充 |
 | --- | --- | --- |
-| 关于：自我介绍、研究兴趣、联系方式 | 后台“首页与关于” | 两种语言共用 [`AboutPage.astro`](src/components/about/AboutPage.astro)，目录也在此 |
+| 关于页自我介绍、研究兴趣、联系方式 | 后台“首页与关于”。兴趣默认读取 `src/data/academic.json`，`src/lib/profile-interests.ts` 处理自定义内容 | 两种语言共用 [`AboutPage.astro`](src/components/about/AboutPage.astro)，目录也在此 |
 | 关于页湖畔照片 | `src/data/profile.json` 的 `photo` 所引用的图片 | [`src/components/about/AboutPhoto.astro`](src/components/about/AboutPhoto.astro) 控制两种语言的大小、对齐与替代文字 |
 | About 常用工具 | [`src/data/tools.ts`](src/data/tools.ts) 的名称、官网、双语说明与图标 | 复用 Axi 的 [`ToolSection.astro`](src/components/about/ToolSection.astro)；这是源码配置，当前没有后台表单。四款图标统一在 `src/assets/tools/`，通过 `?raw` 导入并内嵌为 SVG，不单独请求图片；来源见该目录 README |
 | 学术页面 | 后台“学术与项目” | [`AcademicPage.astro`](src/components/cms/AcademicPage.astro) |
@@ -169,7 +169,7 @@ npm run avatar:friend -- "C:/path/to/original-photo.jpg" friend-name
 
 数据库密码、service_role 密钥、Resend 密钥、SMTP 密码不应进入任何 GitHub 文件。数据库迁移提交到 GitHub **不会自动执行到正式 Supabase**；需要按 `supabase/README.md` 单独部署。
 
-源代码里还保留了主题提供的部分未启用组件，例如旧的 `GitHubActivityCalendar.astro`、`Substats.astro`。修改前先确认当前页面是否实际引用；以本地图和页面入口为准。
+维护入口与发布检查见 [架构与发布](docs/ARCHITECTURE.md)。
 
 
 ### 共享文章、学术与预览渲染 / Shared presentation
@@ -178,8 +178,8 @@ npm run avatar:friend -- "C:/path/to/original-photo.jpg" friend-name
 - `src/lib/page-presentation.ts` 与 `src/assets/styles/page-presentation.css`：文章头部、相邻文章与学术卡片。文章与合集共用前台展示组件，学术只提供正文预览 / shared article and collection components, Markdown-only Academic preview.
 - `src/lib/toc-markup.ts`、`src/components/pages/TOC.astro`：共用目录结构、滚动定位与评论锚点 / shared TOC markup and behavior.
 - `src/components/cms/FullPreviewPage.astro`，`/admin/preview/` 与 `/en/admin/preview/`：无私有内容的预览外壳，仅接收同浏览器编辑器传入的暂存内容 / empty preview shells populated locally.
-- `src/lib/content-editor.ts` 负责界面和编辑流程。`content-preview.ts` 组织文章与合集预览，`content-publish.ts` 负责选中内容的校验与差异，`content-media.ts` 处理图片引用。
-- `scripts/index-media.mjs` 在部署前使用对应 Git 提交生成 `/data/media-references.json`。版本不符时后台直接查仓库，发布删除仍由服务端核对最终引用。
+- `src/lib/content-editor.ts` 负责编辑流程，`editor-controls.ts` 提供表单控件、Markdown 命令和预览分栏，`content-local.ts` 负责本地加密存储和保存队列。`content-preview.ts` 组织文章与合集预览，`content-publish.ts` 负责选中内容的校验与差异，`content-media.ts` 处理图片引用。
+- `scripts/index-media.mjs` 在部署前生成 `/data/media-references.json`（v2），包含图片引用路径、公开文章和合集的列表字段。索引缺失或版本不符时直接查仓库。服务端合并本次所选修改后核对图片引用。
 - `src/lib/content-local.ts`：加密本地副本、未引用新图清理、已上线旧任务核对清理 / local recovery and safe cleanup.
 - `tests/page-presentation.test.mjs`、`tests/content-local.test.mjs`、`tests/content-ui.test.mjs`：展示和并发安全隔离测试 / isolated presentation and concurrent recovery tests.
 

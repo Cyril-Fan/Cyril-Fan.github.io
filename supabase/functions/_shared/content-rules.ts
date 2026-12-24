@@ -14,3 +14,12 @@ export function folderCategory(path:string){
   return CONTENT_CATEGORIES.find(c=>c===folder)
 }
 export const normalizeTags = (tags:string[]) => [...new Set(tags.map(t=>t.trim().toLowerCase()).filter(Boolean))]
+
+export const SITE_TIME_ZONE = 'Asia/Shanghai'
+const dayFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: SITE_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+})
+export function siteDate(date: Date = new Date()) {
+  return dayFormat.format(date)
+}
+export const PROFILE_URL_FIELDS = ['schoolUrl', 'acwingUrl', 'zhihuUrl'] as const

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 await mkdir('work',{recursive:true});const path='work/local-test-'+randomUUID()+'.mjs'
 await build({entryPoints:['src/lib/content-local.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
-const {splitCopy,joinCopy,LocalContentStore,markCommitted,discardLocalFile,reconcileCompletedCopies,workspaceLock}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
+const {WorkspaceWriter,splitCopy,joinCopy,LocalContentStore,markCommitted,discardLocalFile,reconcileCompletedCopies,workspaceLock}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
 const repository='Cyril-Fan/Cyril-Fan.github.io',secret=Buffer.alloc(32,7).toString('base64')
 function indexedDBFixture(){
  const rows=new Map()
@@ -137,4 +137,16 @@ test('manual cleanup includes split image bytes but rejects a replaced copy',asy
  assert.equal(await store.removeIfUnchanged((await store.list())[0]),true)
  assert.equal(fake.rows.size,0)
  store.close()
+})
+
+test('save queue writes the latest revision, never merging another workspace or masking failures',async()=>{
+ const gate=Promise.withResolvers(),writes=[],queue=new WorkspaceWriter()
+ const store={async save(s){writes.push(s.files[0].content);if(writes.length===1)await gate.promise;if(s.id==='bad')throw Error('full')}}
+ const write=(content,id='mine')=>queue.save(store,{id,files:[{content}]})
+ const first=write('first');await new Promise(setImmediate)
+ const pending=[write('second'),write('last'),write('other','elsewhere')]
+ gate.resolve();await Promise.all([first,...pending])
+ assert.deepEqual(writes,['first','last','other'])
+ await assert.rejects(write('no quota','bad'),/full/)
+ await write('recovered');assert.equal(writes.at(-1),'recovered')
 })

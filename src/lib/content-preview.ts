@@ -1,3 +1,4 @@
+import type {DocumentSummary} from './content-media.ts'
 import { pathKind, readArticle } from '../../supabase/functions/_shared/git-content.ts'
 import { articleNeighbors, normalizeTags, orderedPosts, readingTime, sortPosts, withFallback } from './blog-presentation.ts'
 
@@ -16,14 +17,18 @@ export class ArticleIndex {
     this.cache.set(path,{source,article})
     return article
   }
-  list(files:Map<string,string|null>,en:boolean,picker=false){
+  list(files:Map<string,string|null>,en:boolean,picker=false,metadata: Record<string,DocumentSummary>={}){
     const entries=[]
+    for(const [path,data] of Object.entries(metadata)){
+      if(!files.has(path)&&pathKind(path)==='post')
+        entries.push({id:articleId(path),path,data,body:'',title:data.title,draft:false,minutes:data.minutes})
+    }
     for(const [path,content] of files){
       if(!content||pathKind(path)!=='post')continue
       try{
         const {data,body}=this.read(path,content)
         if(!picker&&data.draft)continue
-        entries.push({id:articleId(path),path,data,body,title:String(data.title||articleId(path)),draft:!!data.draft})
+        entries.push({id:articleId(path),path,data,body,title:String(data.title||articleId(path)),draft:!!data.draft,minutes:undefined})
       }catch{ /* An unfinished local source must not break other previews. */ }
     }
     const zh=entries.filter(p=>!/index-en\.mdx?$/.test(p.path))
@@ -33,9 +38,9 @@ export class ArticleIndex {
 }
 export function previewLinks(articles:ReturnType<ArticleIndex['list']>,id:string,en:boolean,ids?:string[]){
   const neighbors=ids?[]:articleNeighbors(articles,id,en)
-  const collectionPosts=orderedPosts(articles,ids||[]).map(({id,title,path,data,body})=>({
+  const collectionPosts=orderedPosts(articles,ids||[]).map(({id,title,path,data,body,minutes})=>({
     title,path,href:(en?'/en':'')+'/blog/'+id,description:data.description,language:data.language,
-    minutes:readingTime(body,en),tags:normalizeTags(data.tags||[]),heroImage:data.heroImage,
+    minutes:readingTime(body,en,minutes),tags:normalizeTags(data.tags||[]),heroImage:data.heroImage,
     publishDate:data.publishDate,updatedDate:data.updatedDate
   }))
   return {neighbors,collectionPosts}

@@ -10,8 +10,8 @@ Local saves encrypt images separately and reuse unchanged bytes within the same 
 1. Choose Home & About, Blog, Academic, Friends or Images. Fixed forms open directly. Blog contains Research, Technical and Daily Life folders, each with articles and collections.
 2. Open a file or create content. Edits and new images are automatically saved in this browser, without changing GitHub.
 3. Use the Markdown toolbar. Articles open with the editor on the left and the current full article preview on the right; drag the divider to resize or double-click it to reset. Phones start in Edit mode. Switch between Edit and Article preview; the active mode is highlighted. Preview-only mode hides formatting tools. Tools use the text selection or cursor.
-4. Choose Review & publish, inspect the original/local comparison and select the files to submit. Required uploads follow the selected files. Hidden posts and their exclusive images start unchecked. If submitted, their sources are public on GitHub.
-5. Submit the selection as one Git commit. “Committed to GitHub · awaiting deployment confirmation” is separate from “Published live”; the latter requires the live release marker.
+4. Choose Review & publish. Review additions, edits and deletions. Images used by a single document appear underneath it. Use Show file paths to tell similar names apart. Select what to submit. Required uploads follow the selected files. Hidden posts and their exclusive images start unchecked. If submitted, their sources are public on GitHub.
+5. Submit the selection as one Git commit. The editor distinguishes pending verification, building and build failure. “Published live” means the public release includes the commit. If verification is unavailable, reconnect and check the status of the existing submission.
 
 GitHub is public. A committed `draft: true` article is hidden from the website but its source remains public. Keep genuinely private work in the local browser copy.
 
@@ -21,11 +21,15 @@ Phones load the article preview when you switch to it. Collections can include a
 
 If a local save fails during recovery or import, keep the tab open and export your edits before freeing up space. After an interruption, check the status first. Use Retry same submission for an unknown result. If GitHub already accepted the commit, refresh its status while deployment is pending.
 
-Each tab has its own encrypted workspace, isolated by owner and repository. Sign in and use Restore local copy after reloading; restoring clones the selected workspace into the current tab. Reload GitHub preserves edits, while Discard local edits removes the chosen file's local changes. New typing during a submission survives completion of the older request.
+Each tab has its own encrypted workspace, isolated by owner and repository. After reloading, sign in and choose Backup & restore → Restore local copy. This clones the selected workspace into the current tab. The same menu lets you download a local backup or import a backup file. Reload GitHub preserves edits, while Discard local edits removes the chosen file's local changes. New typing during a submission survives completion of the older request.
 
 Ctrl/Cmd+S saves locally. Browsers may warn before leaving, but forced mobile shutdowns may not show a warning. Clearing site data, closing private browsing, storage exhaustion or switching devices can prevent recovery. Export important work as a private JSON file containing text and new image bytes. Backup & restore does not publish it. Search expands from the magnifier on hover, click or keyboard focus; Escape clears it. Completed workspaces with no remaining edits are cleared.
 
 ## Content
+
+New articles default to the calendar date in Shanghai. When the public index matches GitHub, the list uses published titles and loads the text on open. A failed read leaves your current document in place.
+
+About follows the titles and order of Academic research interests in each language by default. To customize About, enter one interest per line under Home & About. Clear that field to follow Academic again.
 
 - Articles: `src/content/blogs/<research|tech|daily>/<folder>/index.md`; English: `index-en.md`. Creation asks only for a folder name; choose Edit English version to open the existing translation, including MDX. If none exists, the original is prefilled. Only the first edit stages a translation. Legacy paths remain supported. The English site falls back to Chinese when no translation exists.
 - Forms support title, summary, dates, category, tags, cover, source and comments. Unknown frontmatter fields are preserved; use Edit source when needed.

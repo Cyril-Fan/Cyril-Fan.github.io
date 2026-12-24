@@ -10,7 +10,7 @@ export const PROFILE = 'src/data/profile.json'
 export const ACADEMIC = 'src/data/academic.json'
 export const LINKS = 'public/links.json'
 export const RELEASE = 'public/data/cms-release.json'
-import { ARTICLE_LIMITS, CONTENT_CATEGORIES, folderCategory, normalizeCategory } from './content-rules.ts'
+import { ARTICLE_LIMITS, CONTENT_CATEGORIES, folderCategory, normalizeCategory, siteDate, PROFILE_URL_FIELDS } from './content-rules.ts'
 export { ARTICLE_LIMITS, CONTENT_CATEGORIES, folderCategory }
 export function contentCategory(path:string,source?:string|null):string {
   const folder=folderCategory(path)
@@ -84,7 +84,7 @@ export function validateMarkdown(body: string, mdx = false) {
   }
 }
 function checkLinks(value: unknown, key = '') {
-  if (typeof value === 'string' && /^(?:url|href|link|feed|schoolUrl|homepage|source|cv)$/.test(key) && value && !safeUrl(value)) throw new Error('Only HTTPS links are allowed: ' + key)
+  if (typeof value === 'string' && ['url','href','link','feed','homepage','source','cv',...PROFILE_URL_FIELDS].includes(key) && value && !safeUrl(value)) throw new Error('Only HTTPS links are allowed: ' + key)
   if (Array.isArray(value)) value.forEach(v => checkLinks(v, key))
   else if (value && typeof value === 'object') {
     for (const [k,v] of Object.entries(value)) {
@@ -100,15 +100,22 @@ export function validateText(path: string, text: string) {
     const { data, body } = readArticle(text)
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > (kind === 'post' ? ARTICLE_LIMITS.title : 200)) throw new Error('A title is required')
     if (kind === 'post' && (typeof data.description !== 'string' || data.description.length > ARTICLE_LIMITS.description || Number.isNaN(Date.parse(data.publishDate)))) throw new Error('Invalid description or publication date')
-    if (data.tags && (!Array.isArray(data.tags) || data.tags.some((x: unknown) => typeof x !== 'string'))) throw new Error('Tags must be a list')
+    if (data.tags !== undefined && (!Array.isArray(data.tags) || data.tags.some((x: unknown) => typeof x !== 'string'))) throw new Error('Tags must be a list')
     for (const k of ['category','language','pixivLink','source','title_en','description_en']) if(data[k]!==undefined&&typeof data[k]!=='string')throw new Error('Expected text: '+k)
     if(data.updatedDate!==undefined&&Number.isNaN(Date.parse(data.updatedDate)))throw new Error('Invalid updated date')
     for(const k of ['draft','comment'])if(data[k]!==undefined&&typeof data[k]!=='boolean')throw new Error('Expected boolean: '+k)
     if(data.pixivLink&&!/^\d+$/.test(data.pixivLink))throw new Error('Pixiv artwork ID must be numeric')
-    if(data.heroImage){if(typeof data.heroImage!=='object'||typeof data.heroImage.src!=='string')throw new Error('Cover source required');for(const k of ['width','height'])if(data.heroImage[k]!==undefined&&(!Number.isFinite(data.heroImage[k])||data.heroImage[k]<=0))throw new Error('Invalid image dimensions')}
+    if(data.heroImage!==undefined){
+      const hero=data.heroImage
+      if(!hero||typeof hero!=='object'||typeof hero.src!=='string'||!hero.src.trim())throw new Error('Cover source required')
+      for(const k of ['width','height'])if(hero[k]!==undefined&&(!Number.isFinite(hero[k])||hero[k]<=0))throw new Error('Invalid image dimensions')
+      for(const k of ['alt','color'])if(hero[k]!==undefined&&typeof hero[k]!=='string')throw new Error('Expected cover text: '+k)
+      if(hero.inferSize!==undefined&&typeof hero.inferSize!=='boolean')throw new Error('Expected boolean: inferSize')
+    }
+    if(kind==='collection'&&data.description!==undefined&&typeof data.description!=='string')throw new Error('Expected description')
     const folder=folderCategory(path)
     if(folder&&data.category!==folder)throw new Error('Category must match its folder')
-    if (data.bloglist && (!Array.isArray(data.bloglist) || data.bloglist.some((x: unknown) => typeof x !== 'string' || !/^(?:(?:research|tech|daily)\/)?[\w-]+$/.test(x)))) throw new Error('Invalid collection order')
+    if (data.bloglist !== undefined && (!Array.isArray(data.bloglist) || data.bloglist.some((x: unknown) => typeof x !== 'string' || !/^(?:(?:research|tech|daily)\/)?[\w-]+$/.test(x)))) throw new Error('Invalid collection order')
     if (data.heroImage?.src && !safeUrl(data.heroImage.src, true) && !/^(?:\.\.?\/)?[\w.-]+\.(?:png|jpe?g|webp|gif|avif)$/i.test(data.heroImage.src)) throw new Error('Invalid cover image')
     checkLinks(data); validateMarkdown(body, path.endsWith('.mdx'))
     return
@@ -132,8 +139,10 @@ export function validateText(path: string, text: string) {
     for(const lang of ['zh','en'])if(typeof data[lang]!=='object'||Array.isArray(data[lang]))throw new Error('Invalid language object')
     if (kind === 'profile' && (typeof data.zh.name !== 'string' || typeof data.en.name !== 'string')) throw new Error('Profile names are required; use clear-content instead of deleting the page')
     if(kind==='profile'){
+      for(const field of PROFILE_URL_FIELDS)if(data[field]!==undefined && typeof data[field]!=='string')throw new Error('Expected URL: '+field)
       for(const lang of ['zh','en']){
         for(const key of ['name','homeName','role','spoiler','intro','about','photoAlt','interests','contactIntro'])if(typeof data[lang][key]!=='string')throw new Error('Expected profile text: '+lang+'.'+key)
+        if(data[lang].hideInterests!==undefined&&typeof data[lang].hideInterests!=='boolean')throw new Error('Expected hideInterests boolean')
         const education=data[lang].education
         if(education!==undefined){
           if(!education||Array.isArray(education)||typeof education!=='object')throw new Error('Invalid education')
@@ -193,6 +202,11 @@ export async function gitBlobHash(bytes: Uint8Array) {
   all.set(header);all.set(bytes,header.length)
   return [...new Uint8Array(await crypto.subtle.digest('SHA-1',all))].map(x=>x.toString(16).padStart(2,'0')).join('')
 }
+export function referenceSource(path: string) {
+  return /\.(?:mdx?|json|astro|tsx?|jsx?|css|html)$/.test(path)
+    && !/^(?:package(?:-lock)?\.json$|tests\/|supabase\/)/.test(path)
+}
+
 export function fileReferences(source: string, imagePath: string, sourcePath = '') {
   const url=publicImage(imagePath), short=imagePath.split('/').pop()!
   if (source.includes(url) || source.includes(imagePath)) return true
@@ -202,5 +216,5 @@ export function fileReferences(source: string, imagePath: string, sourcePath = '
   return false
 }
 export function newArticle(language='zh',category='tech') {
-  return '---\n'+stringify({title:language==='en'?'Untitled':'未命名文章',description:'',publishDate:new Date().toISOString().slice(0,10),tags:[],category,language,comment:true,draft:false})+'---\n\n'
+  return '---\n'+stringify({title:language==='en'?'Untitled':'未命名文章',description:'',publishDate:siteDate(),tags:[],category,language,comment:true,draft:false})+'---\n\n'
 }

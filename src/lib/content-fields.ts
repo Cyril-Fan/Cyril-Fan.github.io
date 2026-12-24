@@ -7,7 +7,7 @@ export const friendFields:Field[]=[t('name','名称','Name'),t('intro','简介',
 const profileFields:Field[]=[
  t('name','显示姓名','Display name'),t('homeName','首页姓名','Home name'),t('role','身份','Role'),t('spoiler','悬停介绍','Spoiler'),
  {...t('intro','首页介绍','Home introduction'),type:'textarea'},m('about','关于正文','About body'),t('photoAlt','照片说明','Photo description'),
- {...t('interests','研究兴趣（每行一项）','Interests (one per line)'),type:'textarea'},
+ {...t('interests','研究兴趣（留空沿用学术页，每行一项）','Interests (one per line, blank follows Academic)'),type:'textarea'},
  g('education','学历',[
   {...t('first','第一学历','First education'),type:'textarea'},
   {...t('second','第二学历','Second education'),type:'textarea'}

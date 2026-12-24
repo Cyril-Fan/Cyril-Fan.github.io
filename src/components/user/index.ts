@@ -4,7 +4,6 @@ export { default as Collapse } from './Collapse.astro'
 export { default as Aside } from './Aside.astro'
 export { default as Tabs } from './Tabs.astro'
 export { default as TabItem } from './TabItem.astro'
-export { default as MdxRepl } from './MdxRepl.astro'
 
 // List
 export { default as CardList } from './CardList.astro'

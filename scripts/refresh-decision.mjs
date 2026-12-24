@@ -34,5 +34,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await writeFile(path,JSON.stringify({...marker,snapshotHash:hash})+'\n')
   }
   await appendFile(GITHUB_OUTPUT,'publish='+publish+'\nsnapshot='+hash+'\n')
-  console.log(publish ? 'Building verified snapshot' : 'No data changes for the current release')
+  console.log(publish ? 'Building verified snapshot' :
+    live?.deployedCommit !== sha ? 'Skipping refresh: this revision is not live' :
+    'No data changes for the current release')
 }
