@@ -10,7 +10,7 @@ interface BlogStatsProps {
 
 const { blogStartDate } = Astro.props as BlogStatsProps
 const startDate = blogStartDate
-const cardClass = 'stat-card rounded-lg border border-border bg-card shadow-xs'
+const cardClass = 'home-card-feedback group flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-4'
 
 const allPosts = await getBlogCollection()
 
@@ -49,55 +49,38 @@ const formatDate = (date: Date) => {
 }
 ---
 
-<div data-pagefind-ignore class="stat-grid">
-  <div class={cardClass}>
-    <Icon name="time" color="var(--stat-icon-color)" />
-    <site-days data-started={startDate.toISOString()}>{daysDiff}</site-days>
-    <span>{english ? 'Days Online' : '建站天数'}</span>
+<div data-pagefind-ignore class="flex flex-col gap-y-5">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div class={cardClass}>
+      <Icon name="time" color="var(--stat-icon-color)" class="motion-safe:transition-colors" />
+      <div class="text-center">
+        <site-days data-started={startDate.toISOString()} class="block text-2xl font-bold text-foreground group-hover:text-primary group-active:text-primary motion-safe:transition-colors">{daysDiff}</site-days>
+        <div class="text-sm text-muted-foreground">{english ? 'Days Online' : '建站天数'}</div>
+      </div>
+    </div>
+
+    <div class={cardClass}>
+      <Icon name="calendar" color="var(--stat-icon-color)" class="motion-safe:transition-colors" />
+      <div class="text-center">
+        <div class="flex min-h-8 items-center justify-center text-sm font-semibold text-foreground group-hover:text-primary group-active:text-primary motion-safe:transition-colors">{lastUpdated ? formatDate(lastUpdated) : '—'}</div>
+        <div class="text-sm text-muted-foreground">{english ? 'Latest Update' : '最近更新'}</div>
+      </div>
+    </div>
+
+    <div class={cardClass}>
+      <Icon name="document" color="var(--stat-icon-color)" class="motion-safe:transition-colors" />
+      <div class="text-center">
+        <div class="text-2xl font-bold text-foreground group-hover:text-primary group-active:text-primary motion-safe:transition-colors">{formatNumber(totalWords)}</div>
+        <div class="text-sm text-muted-foreground">{english ? 'Total Words' : '文章字数'}</div>
+      </div>
+    </div>
   </div>
-  <div class:list={[cardClass, !allPosts.length && 'stat-no-date']}>
-    <Icon name="calendar" color="var(--stat-icon-color)" />
-    <strong class="stat-date">{lastUpdated ? formatDate(lastUpdated) : '—'}</strong>
-    <span>{english ? 'Latest Update' : '最近更新'}</span>
-  </div>
-  {allPosts.length > 0 && <div class={cardClass}>
-    <Icon name="document" color="var(--stat-icon-color)" />
-    <strong>{formatNumber(totalWords)}</strong>
-    <span>{english ? 'Total Words' : '文章字数'}</span>
-  </div>}
-  <div class:list={[cardClass, allPosts.length > 0 && 'stat-total']}>
-    <Icon name={allPosts.length ? 'hashtag' : 'document'} color="var(--stat-icon-color)" />
-    <strong>{allPosts.length}</strong>
-    <span>{english ? 'Total Posts' : '文章总数'}</span>
+
+  <div class="flex items-center justify-between text-sm border-t border-border pt-3">
+    <span class="text-muted-foreground">{english ? 'Total Posts' : '文章总数'}</span>
+    <span class="font-medium text-foreground">{allPosts.length}</span>
   </div>
 </div>
-
-<style>
-  .stat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
-  .stat-card {
-    display:grid; grid-template-rows:auto 1fr auto; justify-items:center; align-items:center;
-    gap:.25rem; text-align:center; padding:.75rem .4rem; min-width:0; overflow-wrap:anywhere;
-    --stat-icon-color:hsl(var(--foreground));
-  }
-  .stat-card :is(strong,site-days) { font-size:1.25rem; font-weight:700; line-height:1.25; font-variant-numeric:tabular-nums; color:var(--stat-icon-color); }
-  .stat-card .stat-date { font-size:.875rem; font-weight:600; }
-  .stat-card span { font-size:.875rem; color:hsl(var(--muted-foreground)); }
-  .stat-card:active { --stat-icon-color:hsl(var(--primary)); }
-  @media(hover:hover) { .stat-card:hover { --stat-icon-color:hsl(var(--primary)); } }
-  @media(max-width:639.98px) { .stat-no-date { display:none; } }
-  @media(prefers-reduced-motion:no-preference) {
-    .stat-card :is(strong,site-days), .stat-card :global(svg) { transition:color .18s; }
-  }
-  @media(min-width:640px) {
-    .stat-grid { gap:1rem; grid-template-columns:repeat(3,minmax(0,1fr)); }
-    .stat-card { padding:1rem; gap:.5rem; }
-    .stat-card:not(.stat-total) :is(strong,site-days):not(.stat-date) { font-size:1.5rem; }
-    .stat-total { grid-column:1/-1; display:flex; justify-content:space-between; flex-direction:row-reverse;
-      padding:.75rem 0 0; border-width:1px 0 0; border-radius:0; background:none; box-shadow:none; }
-    .stat-total :global(svg) { display:none; }
-    .stat-total strong:not(.stat-date) { font-size:.875rem; font-weight:500; }
-  }
-</style>
 
 <script>
   import { watchSiteDays } from '../../lib/site-days'
@@ -112,3 +95,15 @@ const formatDate = (date: Date) => {
   }
   if (!customElements.get('site-days')) customElements.define('site-days', SiteDays)
 </script>
+
+<style>
+  .group {
+    --stat-icon-color: hsl(var(--foreground));
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .group:active { --stat-icon-color: hsl(var(--primary)); }
+  @media (hover:hover) {
+    .group:hover { --stat-icon-color: hsl(var(--primary)); }
+  }
+</style>

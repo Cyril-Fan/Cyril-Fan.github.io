@@ -39,7 +39,7 @@ About follows the titles and order of Academic research interests in each langua
 - Safe MDX accepts standalone static Aside, Collapse, Spoiler and Steps tags with literal type/title attributes. Imports, exports, JavaScript expressions, event handlers and arbitrary components are not executed. Raw HTML is displayed as text.
 - Collections: `src/content/collection/<category>/<folder>/index.md`, managed inside each Blog category; bilingual metadata, cover, body and an ordered list of article slugs.
 - Friends: edit the canonical JSON, upload/choose avatars, add optional feeds. Names always display in dictionary order.
-- Academic supports bilingual background, CV, interests, publication and author details, links, images, project status and ordering. Each language hides empty publication and project sections and their table of contents entries. They return automatically when you add items.
+- Academic supports bilingual background, CV, interests, publication and author details, links, images, project status and ordering. Publications and projects stay in the table of contents even when empty. Each section shows a short message until you add an entry in that language.
 
 Academic item headings update as you type. Reordering keeps the item expanded, unavailable directions are disabled, and adding an item opens it and focuses its first input.
 

@@ -16,20 +16,18 @@ const template = 'Name: \nDesc: \nLink: https://\nAvatar: https://\nRSS: '
     {fields.map(([label, value]) => <div class:list={{ 'exchange-avatar': label === 'Avatar' }}><dt>{label}</dt><dd><button type='button' data-copy={value} aria-label={en ? `Copy ${label}` : `复制 ${label}`}>{value}</button></dd></div>)}
   </dl>
   <div class='exchange-actions'>
-    <button type='button' data-copy={fields.map(([label, value]) => `${label}: ${value}`).join('\n')}>{en ? 'Copy site info' : '复制本站信息'}</button>
-    <button type='button' data-copy={template}>{en ? 'Copy template' : '复制申请模板'}</button>
+    <button type='button' data-copy={fields.map(([label, value]) => `${label}: ${value}`).join('\n')}>{en ? 'Copy site information' : '复制本站信息'}</button>
+    <button type='button' data-copy={template}>{en ? 'Copy request template' : '复制申请模板'}</button>
     <a href='#comments'>{en ? 'Leave a request' : '留言申请'} ↓</a>
   </div>
-  <p class='exchange-status' data-copy-status role='status' aria-live='polite' data-pagefind-ignore></p>
-  <details>
-    <summary>{en ? 'Request guidelines' : '申请说明'}</summary>
-    <ul>
+  <p class='exchange-status' data-copy-status role='status' aria-live='polite'></p>
+  <h3>{en ? 'Before requesting a link' : '申请说明'}</h3>
+  <ul>
     <li>{en ? 'Add this site to your blogroll, then leave your site name, introduction, URL and avatar below.' : '先将本站加入你的友链，再在下方留下网站名称、简介、链接和头像地址。'}</li>
     <li>{en ? 'Keep your site accessible and share original, lawful content. Requests are reviewed by the site owner.' : '请保持网站可访问，分享原创、合法的内容；申请由站长查看后添加。'}</li>
     <li>{en ? 'An RSS or Atom feed is optional; it lets your latest posts appear in the reading feed.' : '欢迎附上 RSS / Atom 订阅地址，方便在朋友圈展示你的最新文章。'}</li>
     <li>{en ? 'Please also leave a message if your URL or avatar changes.' : '网址或头像有变化，也可以在这里留言更新。'}</li>
-    </ul>
-  </details>
+  </ul>
 </link-exchange>
 <script>
   import { UI_FEEDBACK_DURATION_MS } from '../../lib/ui-feedback'
@@ -65,7 +63,7 @@ const template = 'Name: \nDesc: \nLink: https://\nAvatar: https://\nRSS: '
   if (!customElements.get('link-exchange')) customElements.define('link-exchange', LinkExchange)
 </script>
 <style>
-  .exchange-panel { display:block; container-type:inline-size; border:1px solid hsl(var(--border)); border-radius:1rem; padding:1.25rem; background:hsl(var(--muted)/.25); font-size:.9rem; }
+  .exchange-panel { display:block; border:1px solid hsl(var(--border)); border-radius:1rem; padding:1.25rem; background:hsl(var(--muted)/.25); font-size:.9rem; }
   p { margin:0 0 1rem; color:hsl(var(--muted-foreground)); }
   .exchange-fields { display:grid; gap:.6rem; margin:1rem 0; }
   .exchange-fields>div { display:grid; grid-template-columns:3.5rem minmax(0,1fr); gap:.65rem; align-items:center; }
@@ -84,20 +82,11 @@ const template = 'Name: \nDesc: \nLink: https://\nAvatar: https://\nRSS: '
   button, a { transition:color .2s, background-color .2s; }
   :is(button,a):active { color:hsl(var(--primary)); background:hsl(var(--muted)); }
   @media (hover:hover) { :is(button,a):hover { color:hsl(var(--primary)); background:hsl(var(--muted)); } }
-  :is(button,a,summary):focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:3px; }
+  :is(button,a):focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:3px; }
   .exchange-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
-  .exchange-actions>* { border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.5rem .75rem; min-height:2.75rem; display:inline-flex; justify-content:center; align-items:center; gap:.35rem; }
-  .exchange-actions a { margin-inline-start:auto; }
-  @container (max-width:24rem) {
-    .exchange-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; }
-    .exchange-actions>* { padding:.45rem .25rem; font-size:.875rem; }
-    .exchange-actions a { grid-column:1/-1; margin:0; }
-  }
-  .exchange-status { min-height:1.65em; line-height:1.65; margin:.4rem 0; font-size:.8rem; }
-  details { border-top:1px solid hsl(var(--border)); padding-top:.4rem; margin-bottom:-.4rem; }
-  summary { width:fit-content; font-weight:500; padding:.5rem 0; cursor:pointer; }
-  summary:is(:hover,:focus-visible,:active), details[open] summary { color:hsl(var(--primary)); }
-  details[open] { margin-bottom:0; }
+  .exchange-actions>* { border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.5rem .75rem; min-height:2.75rem; display:inline-flex; align-items:center; gap:.35rem; }
+  .exchange-status { min-height:1.75em; line-height:1.75; margin:.6rem 0; font-size:.8rem; }
+  h3 { font-weight:600; margin:1rem 0 .5rem; }
   ul { list-style:disc; padding-inline-start:1.25rem; color:hsl(var(--muted-foreground)); }
   li+li { margin-top:.5rem; }
 </style>

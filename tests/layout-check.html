@@ -49,13 +49,24 @@ async function check(path,en,dark,width,keep=false){
   }
   if(path==='links/'){
     const panel=doc.querySelector('link-exchange')
-    if(panel.querySelector('details')?.open!==false||panel.querySelectorAll('[data-copy]').length!==7)findings.push('exchange actions')
-    const [copy,template,request]=[...panel.querySelectorAll('.exchange-actions>*')].map(el=>el.getBoundingClientRect())
-    if(copy.y!==template.y||request.right>panel.getBoundingClientRect().right||copy.height>50) findings.push('copy button alignment')
+    if(!panel.querySelector('h3 + ul')?.offsetHeight||panel.querySelectorAll('[data-copy]').length!==7)findings.push('exchange actions and guidelines')
+    const {left,right}=panel.getBoundingClientRect()
+    for(const action of panel.querySelectorAll('.exchange-actions>*')){
+      const r=action.getBoundingClientRect()
+      if(r.left<left||r.right>right||r.height<44)findings.push('exchange action bounds')
+    }
   }
-  if(path===''&&width<640){
-    const stats=doc.querySelector('.stat-grid')
-    if(!stats||getComputedStyle(stats).gridTemplateColumns.split(' ').length!==2||stats.offsetHeight>260)findings.push('mobile stats')
+  if(path===''){
+    const stats=doc.querySelector('site-days')?.closest('.home-card-feedback')?.parentElement
+    const cards=[...stats?.querySelectorAll('.home-card-feedback')||[]]
+    const total=stats?.nextElementSibling
+    if(cards.length!==3||cards.some(card=>!card.offsetHeight)||!total?.innerText.includes(en?'Total Posts':'文章总数'))findings.push('statistics cards')
+    else {
+      const rows=new Set(cards.map(card=>card.offsetTop))
+      if(rows.size!==(width<640?3:1))findings.push('statistics layout')
+      const date=cards[1].querySelector('.text-center')?.firstElementChild?.textContent.trim()
+      if(!date||(date==='—')!==(total.lastElementChild.textContent.trim()==='0'))findings.push('latest update')
+    }
   }
   if(path==='blog/migration-check/'&&(!doc.querySelector('.katex')||!doc.querySelector('.shiki')||!doc.querySelector('table')))findings.push('article')
   if(path===''||path==='about/'){

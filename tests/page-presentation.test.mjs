@@ -32,11 +32,12 @@ test('academic years descend, same-year order is preserved, cards expose complet
  for(const en of [false,true])for(const publications of [[],[pub]])for(const projects of [[],[{title:'Example project'}]]){
    const data={background:'Hello',interests:[],publications,projects}
    const rendered=p.renderAcademic(data,en)
-   const ids=['about-me','research-interests',...(publications.length?['publications']:[]),...(projects.length?['open-source-projects']:[])]
-   assert.deepEqual(p.academicHeadings(en,data).map(h=>h.slug),ids)
+   const ids=['about-me','research-interests','publications','open-source-projects']
+   assert.deepEqual(p.academicHeadings(en).map(h=>h.slug),ids)
    assert.deepEqual([...rendered.matchAll(/<h2 id="([^"]+)"/g)].map(m=>m[1]),ids)
-   assert.match(rendered,/id="publications"/);assert.match(rendered,/id="open-source-projects"/)
-   assert.doesNotMatch(rendered,/No publications|No projects|暂无公开展示/)
+   assert.equal(rendered.includes(en?'No publications to display yet.':'暂无公开展示的论文。'),!publications.length)
+   assert.equal(rendered.includes(en?'No projects to display yet.':'暂无公开展示的项目。'),!projects.length)
+   assert.equal(rendered.match(/class="content-empty" data-pagefind-ignore/g)?.length,1+Number(!publications.length)+Number(!projects.length))
  }
 })
 

@@ -251,11 +251,11 @@ const updateTime = lastUpdated ? new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN',
   .feed-articles { display:flex; flex-direction:column; padding:0 1rem; }
   .feed-article { min-width:0; display:grid; grid-template-columns:8rem minmax(0,1fr) 5.3rem; align-items:center; gap:1rem; padding:.85rem 0; border-bottom:1px solid hsl(var(--border)); transition:background-color .18s; }
   .feed-article:focus-within { background:hsl(var(--muted)/.35); }
-  .feed-author { display:flex; align-items:center; gap:.5rem; text-align:start; font-size:.8125rem; color:hsl(var(--muted-foreground)); min-height:2.75rem; overflow-wrap:anywhere; touch-action:manipulation; }
+  .feed-author { display:flex; align-items:center; gap:.5rem; text-align:start; font-size:.78rem; color:hsl(var(--muted-foreground)); min-height:2.75rem; overflow-wrap:anywhere; touch-action:manipulation; }
   .feed-author img { border-radius:50%; width:1.8rem; height:1.8rem; object-fit:cover; flex-shrink:0; transition:transform .2s ease; }
   .feed-author:is(:active,:focus-visible) img { transform:scale(1.06); }
-  .feed-title { overflow-wrap:anywhere; line-height:1.6; font-size:.9375rem; color:hsl(var(--foreground)); }
-  .feed-article time { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; font-size:.8125rem; color:hsl(var(--muted-foreground)); }
+  .feed-title { overflow-wrap:anywhere; line-height:1.6; font-size:.9rem; }
+  .feed-article time { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; font-size:.75rem; }
   button { transition:color .2s, background-color .2s; }
   button:not(:disabled):active, a:active { color:hsl(var(--primary)); }
   @media(hover:hover) {

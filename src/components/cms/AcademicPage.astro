@@ -8,6 +8,6 @@ import ArticleBody from './ArticleBody.astro'
 const en=Astro.currentLocale==='en',p=structuredClone(academic[en?'en':'zh'])
 for(const item of [...p.publications,...p.projects])if(item.image)item.image=contentImage(item.image,'src/assets/projects/index.md')
 ---
-<PageLayout title={en?'Academic':'学术'} headings={academicHeadings(en,p)}>
+<PageLayout title={en?'Academic':'学术'} headings={academicHeadings(en)}>
   <ArticleBody html={renderAcademic(p,en)} />
 </PageLayout>
