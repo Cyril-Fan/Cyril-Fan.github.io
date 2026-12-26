@@ -1,3 +1,5 @@
+import type { BlogPostEntry } from '../utils/server'
+import type { AcademicPage, Interest, Publication, Project, ResourceLink } from './cms-content'
 import { SITE_TIME_ZONE } from '../../supabase/functions/_shared/content-rules.ts'
 import { Icons } from '../libs/icons'
 import { articleMarkdown } from './article-markdown'
@@ -23,14 +25,14 @@ export const safeDisplayUrl = (v: unknown, image = false) => {
 }
 export const iconHTML = (name: string) =>
   `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">${Object.hasOwn(Icons, name) ? Icons[name as keyof typeof Icons] : Icons.earth}</svg>`
-export const dateHTML = (value: any, en = false) => {
+export const dateHTML = (value: Date | string | number, en = false) => {
   const d = new Date(value)
   return Number.isFinite(d.valueOf())
     ? `<time datetime="${d.toISOString()}">${e(new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', { year: 'numeric', month: 'short', day: 'numeric', timeZone: SITE_TIME_ZONE }).format(d))}</time>`
     : '—'
 }
 export function renderArticleHeader(
-  data: any,
+  data: BlogPostEntry['data'],
   {
     en = false,
     minutes = '',
@@ -40,11 +42,11 @@ export function renderArticleHeader(
 ) {
   const cover = safeDisplayUrl(image || data.heroImage?.src, true),
     published = new Date(data.publishDate),
-    updated = new Date(data.updatedDate)
+    updated = new Date(data.updatedDate ?? NaN)
   const hasUpdate = Number.isFinite(updated.valueOf()) && updated > published
   return `${cover ? `<div class="hero-image"><img class="article-cover" src="${e(cover)}" alt="${e(data.heroImage?.alt || data.title)}" width="${Number(data.heroImage?.width) || 1200}" height="${Number(data.heroImage?.height) || 630}" fetchpriority="high" /></div>` : ''}
  <div class="article-info">${data.draft ? `<p class="content-notice">${en ? 'Unpublished draft' : '未公开草稿'}</p>` : ''}${fallback ? `<p class="content-notice" data-language-fallback>${en ? 'English translation is not available yet; the Chinese original is shown below.' : '暂无中文译文，以下展示原文。'}</p>` : ''}
- <div class="article-meta">${data.publishDate ? `<span>${iconHTML('calendar')}<span>${en ? 'Published ' : '发布于 '}${dateHTML(data.publishDate, en)}${hasUpdate ? ` / ${en ? 'Updated ' : '更新于 '}${dateHTML(data.updatedDate, en)}` : ''}</span></span>` : ''}${minutes ? `<span>${iconHTML('time')}${e(minutes)}</span>` : ''}
+ <div class="article-meta">${data.publishDate ? `<span>${iconHTML('calendar')}<span>${en ? 'Published ' : '发布于 '}${dateHTML(data.publishDate, en)}${hasUpdate ? ` / ${en ? 'Updated ' : '更新于 '}${dateHTML(updated, en)}` : ''}</span></span>` : ''}${minutes ? `<span>${iconHTML('time')}${e(minutes)}</span>` : ''}
  ${data.language ? `<span>${iconHTML('earth')}${e(data.language)}</span>` : ''}
  ${(data.source || data.pixivLink) && safeDisplayUrl(data.source || 'https://www.pixiv.net/artworks/' + data.pixivLink) ? `<a href="${e(safeDisplayUrl(data.source || 'https://www.pixiv.net/artworks/' + data.pixivLink))}" target="_blank" rel="noopener noreferrer">${en ? 'Source' : '来源'} ↗</a>` : ''}
  </div>${data.tags?.length ? `<ul class="article-tags">${data.tags.map((tag: string) => `<li><a href="${tagUrl(tag, en)}" data-pagefind-filter="tag">${e(tag)}</a></li>`).join('')}</ul>` : ''}
@@ -75,7 +77,7 @@ const linkIcons: Record<string, string> = {
   slides: 'presentation',
   poster: 'image'
 }
-export function renderResourceLinks(links: any[] = []) {
+export function renderResourceLinks(links: ResourceLink[] = []) {
   return `<div class="academic-links">${links
     .map((link) => {
       const href = safeDisplayUrl(link.href)
@@ -100,11 +102,11 @@ const statuses: Record<string, string> = {
   completed: '已完成',
   archived: '已归档'
 }
-const badge = (v: string, en: boolean) =>
+const badge = (v: string | undefined, en: boolean) =>
   v
     ? `<span class="academic-badge" data-status="${e(v)}">${e(en ? v.replaceAll('-', ' ') : statuses[v] || types[v] || v)}</span>`
     : ''
-export function renderPublication(p: any, en = false) {
+export function renderPublication(p: Publication, en = false) {
   const authors = Array.isArray(p.authors) ? p.authors : [],
     image = safeDisplayUrl(p.image, true)
   const roles = [
@@ -112,10 +114,10 @@ export function renderPublication(p: any, en = false) {
     ['isCoreContributor', '§', en ? 'Core contributor' : '核心贡献者'],
     ['corresponding', '†', en ? 'Corresponding author' : '通讯作者'],
     ['project-leader', '‡', en ? 'Project leader' : '项目负责人']
-  ]
+  ] as const
   return `<article class="publication-card academic-card">${image ? `<img class="academic-image" src="${e(image)}" alt="${e(p.imageAlt || p.title)}" loading="lazy" />` : ''}<div class="academic-card-content"><h3>${e(p.title)}</h3><div class="academic-badges">${badge(p.type, en)}${p.status !== p.type ? badge(p.status, en) : ''}</div>
  <p class="academic-authors">${authors
-   .map((a: any) => {
+   .map((a) => {
      const name = a.isMe ? `<strong>${e(a.name)}</strong>` : e(a.name),
        url = safeDisplayUrl(a.homepage)
      return (
@@ -128,15 +130,15 @@ export function renderPublication(p: any, en = false) {
    })
    .join(', ')}</p>
  <p class="academic-author-notes">${roles
-   .filter(([k]) => authors.some((a: any) => a[k] === true || a.role === k))
+   .filter(([k]) => authors.some((a) => a[k] === true || a.role === k))
    .map(([, s, t]) => `<span><sup>${s}</sup>${t}</span>`)
    .join(
      ''
    )}${p.authorsAlphabetical ? `<span>${en ? 'Authors listed alphabetically' : '作者按字母顺序排列'}</span>` : ''}</p>
  <p class="academic-venue">${e(p.venue)}${p.venue && p.year ? ' · ' : ''}${e(p.year)}</p>${p.abstract ? `<p class="academic-description">${e(p.abstract)}</p>` : ''}${p.citations != null && p.citations > 0 ? `<p class="academic-citations">${Number(p.citations)} ${en ? 'citations' : '次引用'}</p>` : ''}${renderResourceLinks(p.links)}</div></article>`
 }
-export function groupAcademicYears(items: any[]) {
-  const groups = new Map<string, any[]>()
+export function groupAcademicYears<T extends {year?:string|number}>(items: T[]) {
+  const groups = new Map<string, T[]>()
   for (const p of items) {
     const year = String(p.year || '').trim()
     if (!groups.has(year)) groups.set(year, [])
@@ -144,7 +146,7 @@ export function groupAcademicYears(items: any[]) {
   }
   return [...groups].sort(([a], [b]) => Number(b || 0) - Number(a || 0) || b.localeCompare(a))
 }
-export function renderPublications(items: any[] = [], en = false, group = true) {
+export function renderPublications(items: Publication[] = [], en = false, group = true) {
   return group
     ? groupAcademicYears(items)
         .map(
@@ -154,7 +156,7 @@ export function renderPublications(items: any[] = [], en = false, group = true) 
         .join('')
     : `<div class="academic-stack">${items.map((p) => renderPublication(p, en)).join('')}</div>`
 }
-export function renderProjects(items: any[] = [], en = false) {
+export function renderProjects(items: Project[] = [], en = false) {
   return `<div class="academic-projects">${items
     .map((p) => {
       const image = safeDisplayUrl(p.image, true)
@@ -168,10 +170,10 @@ export const academicHeadings = (en = false) => [
   { depth: 2, slug: 'publications', text: en ? 'Selected Publications' : '论文' },
   { depth: 2, slug: 'open-source-projects', text: en ? 'Open-source Projects' : '开源项目' }
 ]
-export function renderInterests(items: any[] = []) {
+export function renderInterests(items: Interest[] = []) {
   return `<div class="interest-grid not-prose">${items.map((i) => `<div class="interest-card"><div class="interest-icon">${iconHTML(i.icon || 'cpu')}</div><div class="interest-text"><p class="interest-title">${e(i.title)}</p>${i.description ? `<p class="interest-description">${e(i.description)}</p>` : ''}</div></div>`).join('')}</div>`
 }
-export function renderAcademic(data: any, en = false) {
+export function renderAcademic(data: AcademicPage, en = false) {
   const headings = academicHeadings(en),
     h = (n: number) =>
       `<h2 id="${headings[n].slug}">${headings[n].text}<a class="anchor" href="#${headings[n].slug}" aria-label="${en?'Link to ':'链接到'}${e(headings[n].text)}">#</a></h2>`,

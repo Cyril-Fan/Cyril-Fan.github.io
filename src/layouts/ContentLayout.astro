@@ -63,15 +63,21 @@ const { meta, highlightColor, progressEnd, ...props } = Astro.props
   @media (min-width:768px) {
     .content-layout { display:grid; grid-template-columns:minmax(0, 1fr) 15rem; column-gap:2.5rem; }
     .content-side-column { display:flex; min-width:0; flex-direction:column; }
-    .sidebar-track { flex:1 0 auto; }
-    .content-sidebar {
+    .sidebar-track {
       position:sticky;
       top:6rem;
+    }
+    /* Allow a small lift above the footer without stretching the scrollable TOC. */
+    .sidebar-track:has(:global(toc-heading)) {
+      min-height:min(100%, calc(100vh - 12.5rem));
+      min-height:min(100%, calc(100dvh - 12.5rem));
+    }
+    .content-sidebar {
       max-height:calc(100vh - 8rem);
       max-height:calc(100dvh - 8rem);
       overflow-y:auto;
       scrollbar-width:thin;
     }
-    .content-bottom-sidebar { flex-shrink:0; }
+    .content-bottom-sidebar { flex-shrink:0; margin-top:auto; }
   }
 </style>

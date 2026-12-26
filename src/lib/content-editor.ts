@@ -2,7 +2,7 @@ import { COMMENT_AUTH_EVENT, getCommentClient } from './comment-auth'
 import { articleMarkdown } from './article-markdown'
 import { sortFriends } from './friends'
 import { loadMediaIndex, type PublishedIndex } from './content-media'
-import { comparison, publicationIssue, submissionFor } from './content-publish'
+import { comparison, publicationIssue, submissionFor, confirmsSubmission, isFileConflict, type FileConflict } from './content-publish'
 import { ArticleIndex, articleId, previewLinks } from './content-preview'
 import { categoryNames, normalizeTags } from './blog-presentation'
 import { enhanceArticle } from './article-interactions'
@@ -13,6 +13,9 @@ import { REPOSITORY, PROFILE, ACADEMIC, LINKS, folderCategory, CONTENT_CATEGORIE
 import { jsonFields, friendFields, articleFields, collectionFields, type Field } from './content-fields'
 
 import { el, renderFields, markdownCommands, splitDivider } from './editor-controls'
+import type { Friend } from './friend-feed-client'
+type EditorError = Error & { status?:number; detail?:unknown }
+type ProfileCopy = { avatar?:string } & Partial<Record<'zh'|'en',Parameters<typeof educationFields>[0]>>
 const clone=<T>(x:T):T=>structuredClone(x)
 type Remote={path:string;sha:string|null;content:string|null;encoding?:'utf-8'|'base64'}
 export class ContentEditor extends HTMLElement{
@@ -58,7 +61,7 @@ export class ContentEditor extends HTMLElement{
     message.dataset.error=String(error)
     delete message.dataset.saveError
   }
-  private btn(text:string,action:()=>unknown,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=async()=>{b.disabled=true;b.setAttribute('aria-busy','true');try{await action()}catch(e:any){this.notice(e.message||String(e),true)}finally{b.disabled=false;b.removeAttribute('aria-busy')}};return b}
+  private btn(text:string,action:()=>unknown,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=async()=>{b.disabled=true;b.setAttribute('aria-busy','true');try{await action()}catch(e){this.notice(e instanceof Error ? e.message : String(e),true)}finally{b.disabled=false;b.removeAttribute('aria-busy')}};return b}
   connectedCallback(){
     if(this.abort)return
     this.abort=new AbortController();const signal=this.abort.signal
@@ -132,7 +135,7 @@ export class ContentEditor extends HTMLElement{
     const response=await fetch(import.meta.env.PUBLIC_SUPABASE_URL+'/functions/v1/content-github',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:import.meta.env.PUBLIC_SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({action,...data}),signal:AbortSignal.timeout(90000)})
     const result=await response.json()
     if(epoch!==this.epoch)throw new Error(this.t('账号已改变，操作已停止。','Account changed; operation stopped.'))
-    if(!response.ok){const error=new Error(result.error||'Request failed') as Error&{detail?:any;status?:number};error.detail=result.detail;error.status=response.status;throw error}
+    if(!response.ok){const error:EditorError=new Error(result?.error||'Request failed');error.detail=result?.detail;error.status=response.status;throw error}
     return result
   }
   private async authorize(){
@@ -188,7 +191,7 @@ export class ContentEditor extends HTMLElement{
       if(count)count.textContent=copies.length?' ('+copies.length+')':''
       if(removed)this.notice(this.t(`已清理 ${removed} 个已确认上线的空任务；未提交内容与活跃窗口均保留。`,`Removed ${removed} confirmed-live empty jobs. Unsubmitted content and active tabs are preserved.`))
       else if(copies.length)this.notice(this.t('发现之前的本地副本。可在“备份与恢复”中选择副本。','Local copies found. Choose a copy in Backup & restore.'))
-    }catch(error){if(this.epoch===epoch)this.notice(this.t('暂时无法检查旧副本，所有本地内容均已保留。','Old copies could not be checked; all local content is preserved.'),true)}finally{this.cleanupRunning=false}
+    }catch{if(this.epoch===epoch)this.notice(this.t('暂时无法检查旧副本，所有本地内容均已保留。','Old copies could not be checked; all local content is preserved.'),true)}finally{this.cleanupRunning=false}
   }
   private async ensureIndex(){
     const head=this.head
@@ -430,7 +433,7 @@ export class ContentEditor extends HTMLElement{
     try{
       if(kind==='post'||kind==='collection')this.articleEditor(path,f.content,target)
       else this.jsonEditor(path,f.content,target)
-    }catch(e){target.append(el('p',this.t('无法解析表单，请用原文件编辑器修正。','Cannot parse the form. Correct it in the source editor.'),'cms-message'));this.sourceEditor(path)}
+    }catch{target.append(el('p',this.t('无法解析表单，请用原文件编辑器修正。','Cannot parse the form. Correct it in the source editor.'),'cms-message'));this.sourceEditor(path)}
   }
   private async discard(path:string){
     if(this.busy||this.space?.submission?.changes.some(c=>c.path===path)){this.notice(this.t('此文件仍在提交请求中，请先完成或结束本次请求，再放弃修改。','This file belongs to a pending submission. Finish or end that request before discarding.'),true);return}
@@ -467,7 +470,7 @@ export class ContentEditor extends HTMLElement{
     this.edit(path,null,pathKind(path)==='media'?'base64':'utf-8');await this.open(path)
     this.notice(this.t('已加入本地删除清单；发布前可撤销。','Staged for deletion locally; undo before publishing.'))
   }
-  private form(fields:Field[],value:any,changed:()=>void,prefix=''){
+  private form(fields:Field[],value:Record<string,unknown>,changed:()=>void,prefix=''){
     return renderFields({
       en:this.en,current:this.current,t:this.t.bind(this),btn:this.btn.bind(this),
       confirm:this.confirm.bind(this),markdownArea:this.markdownArea.bind(this),
@@ -480,7 +483,7 @@ export class ContentEditor extends HTMLElement{
     if(path===LINKS){
       for(const [groupIndex,group] of data.friends.entries()){
         const rows=el('div','','cms-form');target.append(rows)
-        const render=()=>{rows.replaceChildren();group.link_list=sortFriends(group.link_list);group.link_list.forEach((f:any,i:number)=>{
+        const render=()=>{rows.replaceChildren();group.link_list=sortFriends(group.link_list);group.link_list.forEach((f:Friend,i:number)=>{
           const section=el('details'),summary=el('summary',f.name||this.t('新友链','New friend'));section.append(summary,this.form(friendFields,f,()=>{changed();summary.textContent=f.name||this.t('新友链','New friend')},'friend.'+groupIndex+'.'+i+'.'))
           const footer=el('div','','cms-row-footer');footer.append(this.btn(this.t('删除这条友链','Delete this friend'),async()=>{if(await this.confirm(this.t('删除友链？','Delete friend?'),[f.name,f.link,path])){group.link_list.splice(i,1);changed();render()}},'cms-danger'));section.append(footer);rows.append(section)
         })};render()
@@ -510,7 +513,7 @@ export class ContentEditor extends HTMLElement{
     const files=new Map([...this.remote.values(),...this.space?.files||[]].map(f=>[f.path,f.content]))
     return this.articles.list(files,en,picker,this.published?.documents)
   }
-  private collectionPicker(form:any,changed:()=>void){
+  private collectionPicker(form:{bloglist:string[]},changed:()=>void){
     const box=el('section','','cms-collection-picker'),selected=el('ol'),available=el('div'),search=el('input');search.type='search';search.placeholder=this.t('搜索文章标题或目录','Search titles or folders');search.setAttribute('aria-label',search.placeholder)
     box.append(el('h3',this.t('合集文章与顺序','Articles and order')),el('p',this.t('勾选文章加入合集，用上下按钮排序；移除只影响合集，不删除文章。','Select articles, then reorder them. Removing an item does not delete the article.'),'cms-hint'),selected,search,available)
     const posts=this.availableArticles(this.en,true),render=()=>{
@@ -539,10 +542,16 @@ export class ContentEditor extends HTMLElement{
     const send=async()=>{
       if(controller.signal.aborted||!frame.isConnected||compact&&(container.closest('.content-compose')?.getAttribute('data-mode')==='edit'||this.q<HTMLDialogElement>('dialog').open))return
       const revision=++generation,f=this.file(path);if(!f?.content)return
-      const kind=pathKind(path),english=en.value==='en',parsed=this.articles.read(path,f.content),data=clone(parsed.data),images:Record<string,string>={}
+      const kind=pathKind(path),english=en.value==='en',parsed=this.articles.read(path,f.content),data=clone(parsed.data),images:Record<string,string|null>=Object.create(null)
       const sample=el('template');if(parsed.body.includes('![')||parsed.body.includes('<img'))sample.innerHTML=articleMarkdown(parsed.body,english)
-      for(const img of sample.content.querySelectorAll('img')){const src=img.getAttribute('src')||'';try{images[src]=await this.imageUrl(src)}catch{}}
-      if(data.heroImage?.src)data.heroImage.src=await this.imageUrl(data.heroImage.src)
+      for(const img of sample.content.querySelectorAll('img')){
+        const src=img.getAttribute('src')
+        if(!src||Object.hasOwn(images,src))continue
+        try{images[src]=await this.imageUrl(src,path)}catch{images[src]=null}
+      }
+      if(data.heroImage?.src){
+        try{data.heroImage.src=await this.imageUrl(data.heroImage.src,path)}catch{data.heroImage=undefined}
+      }
       const id=articleId(path),prefix=english?'/en':''
       const {neighbors,collectionPosts}=previewLinks(this.availableArticles(english),id,english,kind==='collection'?data.bloglist||[]:undefined)
       for(const post of collectionPosts)if(post.heroImage?.src){
@@ -611,7 +620,7 @@ export class ContentEditor extends HTMLElement{
     })
   }
   private async create(kind:'post'|'collection'='post'){
-    if(this.view!=='blog'||!CONTENT_CATEGORIES.includes(this.category as any))return
+    if(this.view!=='blog'||!CONTENT_CATEGORIES.some(c=>c===this.category))return
     const category=this.category,body=this.dialog(kind==='collection'?this.t('新建合集','New collection'):this.t('新建文章','New article'))
     this.q('dialog').classList.add('cms-dialog-compact')
     body.append(el('p',this.t('博客 / ','Blog / ')+this.categoryLabel(category),'cms-muted'))
@@ -631,12 +640,12 @@ export class ContentEditor extends HTMLElement{
     },'cms-primary'))
     body.append(label,help,error,actions);slug.focus()
   }
-  private migrateProfileCopy(data:any){
-    for(const lang of ['zh','en'])if(data[lang]){
+  private migrateProfileCopy(data:ProfileCopy){
+    for(const lang of ['zh','en'] as const)if(data[lang]){
       data[lang].education=educationFields(data[lang]);delete data[lang].school;delete data[lang].major;delete data[lang].period
     }
     // One-time compatibility for pre-migration local copies, not a default image.
-    if(data.avatar==='/src/assets/avatar.png'||/^https:\/\/(?:www\.)?cyril-fan\.top\/avatar\/avatar\.png(?:[?#].*)?$/.test(data.avatar)||data.avatar==='/avatar/avatar.png'){
+    if(data.avatar==='/src/assets/avatar.png'||/^https:\/\/(?:www\.)?cyril-fan\.top\/avatar\/avatar\.png(?:[?#].*)?$/.test(data.avatar||'')||data.avatar==='/avatar/avatar.png'){
       const current=JSON.parse(this.remote.get(PROFILE)?.content||'{}').avatar
       if(current&&current!==data.avatar)data.avatar=current
     }
@@ -848,7 +857,8 @@ export class ContentEditor extends HTMLElement{
     if(this.busy||!this.space?.submission)return
     this.busy=true;const sub=this.space.submission;sub.state='sending';this.updateStatus();this.renderSubmission()
     try{
-      const result=await this.call('publish',{requestId:sub.requestId,baseHead:sub.baseHead,changes:sub.changes})
+      const result:unknown=await this.call('publish',{requestId:sub.requestId,baseHead:sub.baseHead,changes:sub.changes})
+      if(!confirmsSubmission(result,sub))throw new Error(this.t('提交结果不完整，已保留本地副本，请重试。','Incomplete response. Your local copy is safe. Retry to confirm the commit.'))
       if(result.state==='unchanged'){this.space.files=markCommitted(this.space.files,sub,result.files);this.space.submission=undefined;await this.persist();this.renderList();this.notice(this.t('所选文件与 GitHub 一致，无需提交。','Selected files already match GitHub.'));return}
       this.referenceCache.clear();this.head=result.commitSha
       // Keep the titles of untouched documents for the current view only.
@@ -860,7 +870,13 @@ export class ContentEditor extends HTMLElement{
         const original=this.remote.get(c.path)
         if(original?.content&&this.space.files.some(f=>f.encoding!=='base64'&&f.content&&fileReferences(f.content,c.path,f.path))&&!this.space.files.some(f=>f.path===c.path))this.space.files.push({path:c.path,baseSha:null,baseText:null,content:original.content,encoding:'base64',revision:1})
       }
-      for(const c of sub.changes){const sha=result.files.find((f:any)=>f.path===c.path)?.sha;this.entries=this.entries.filter(e=>e.path!==c.path);if(c.content===null)this.remote.delete(c.path);else{this.remote.set(c.path,{path:c.path,sha,content:c.content,encoding:c.encoding});this.entries.push({path:c.path,sha,size:c.content.length,kind:pathKind(c.path)!,writable:true})}}
+      for(const c of sub.changes){
+        this.entries=this.entries.filter(e=>e.path!==c.path)
+        if(c.content===null){this.remote.delete(c.path);continue}
+        const sha=result.files.find(f=>f.path===c.path)!.sha!
+        this.remote.set(c.path,{path:c.path,sha,content:c.content,encoding:c.encoding})
+        this.entries.push({path:c.path,sha,size:c.content.length,kind:pathKind(c.path)!,writable:true})
+      }
       this.releaseUnusedImageUrls()
       if(this.view==='media')void this.mediaLibrary()
       const remove=this.querySelector<HTMLButtonElement>('[data-delete-file]')
@@ -868,12 +884,13 @@ export class ContentEditor extends HTMLElement{
       sub.changes=[];sub.revisions={}
       if(await this.persist())this.notice('')
       this.renderList();this.renderSubmission();void this.checkStatus()
-    }catch(e:any){
+    }catch(error){
+      const e:EditorError=error instanceof Error ? error : new Error()
       sub.state='failed';sub.uncertain=!e.status||e.status>=500;await this.persist();this.notice(e.message||this.t('提交结果未确定，请安全重试。','Submission result unknown. Retry safely.'),true);this.renderSubmission()
-      if(e.status===409&&Array.isArray(e.detail)&&e.detail[0]?.path)this.showConflicts(e.detail)
+      if(e.status===409&&Array.isArray(e.detail)&&e.detail.length&&e.detail.every(isFileConflict))this.showConflicts(e.detail)
     }finally{this.busy=false;this.updateStatus();this.renderSubmission()}
   }
-  private showConflicts(conflicts:any[]){
+  private showConflicts(conflicts:FileConflict[]){
     const body=this.dialog(this.t('GitHub 文件冲突','GitHub file conflict'))
     for(const conflict of conflicts){
       const local=this.space!.files.find(f=>f.path===conflict.path)
@@ -1015,7 +1032,7 @@ export class ContentEditor extends HTMLElement{
     }
     this.notice(this.t('图片已本地暂存，发布前不会上传。','Image saved locally; not uploaded until Publish.'));return publicImage(path)
   }
-  private uploader(use:(path:string)=>unknown,_avatar=false){
+  private uploader(use:(path:string)=>unknown){
     const wrap=el('div','','cms-upload'),label=el('label',this.t('上传本机图片','Upload image'),'cms-file'),input=el('input'),status=el('span','','cms-muted');status.setAttribute('role','status');input.type='file';input.className='cms-file-input';input.accept='image/png,image/jpeg,image/webp,image/gif,image/avif'
     input.onchange=async()=>{const file=input.files?.[0];input.value='';if(!file)return;input.disabled=true;label.setAttribute('aria-busy','true');status.textContent=this.t('正在无损处理，请稍候…','Processing losslessly…');try{await use(await this.upload(file));status.textContent=this.t('已本地暂存','Saved locally')}catch(e){status.textContent=(e as Error).message;this.notice((e as Error).message,true)}finally{input.disabled=false;label.removeAttribute('aria-busy')}}
     label.append(input);wrap.append(label,status);return wrap
@@ -1071,9 +1088,9 @@ export class ContentEditor extends HTMLElement{
     }
     this.releaseUnusedImageUrls();await this.persist();this.renderList();await this.mediaLibrary()
   }
-  private async imagePicker(use:(path:string)=>unknown,avatar=false){
+  private async imagePicker(use:(path:string)=>unknown){
     const body=this.dialog(this.t('选择图片','Choose image')),select=(path:string)=>{use(path);this.q<HTMLDialogElement>('dialog').close()}
-    body.append(this.uploader(select,avatar));const grid=el('div','','cms-media-grid');body.append(grid);await this.mediaCards(grid,select)
+    body.append(this.uploader(select));const grid=el('div','','cms-media-grid');body.append(grid);await this.mediaCards(grid,select)
   }
   private async mediaLibrary(selected=''){
     const target=this.q('[data-editor]'),tools=el('div','','cms-media-tools');tools.append(this.uploader(()=>this.mediaLibrary()),this.btn(this.t('清理未引用的本地图片','Clean unused local images'),()=>this.cleanLocalImages()))
@@ -1113,10 +1130,10 @@ export class ContentEditor extends HTMLElement{
       const profile=JSON.parse(this.file(PROFILE)?.content||'{}')
       if(imageRepositoryPath(profile.photo||'')===path)return this.t('关于页照片','About photo')
       if(imageRepositoryPath(profile.avatar||'')===path)return this.t('主页头像','Profile avatar')
-      const friends=JSON.parse(this.file(LINKS)?.content||'{}').friends||[]
-      const names=friends.flatMap((g:any)=>g.link_list||[]).filter((f:any)=>imageRepositoryPath(f.avatar||'')===path).map((f:any)=>f.name)
+      const friends:{link_list:Friend[]}[]=JSON.parse(this.file(LINKS)?.content||'{}').friends||[]
+      const names=friends.flatMap(g=>g.link_list||[]).filter(f=>imageRepositoryPath(f.avatar||'')===path).map(f=>f.name)
       if(names.length)return names.join(' / ')+this.t(' · 友链头像',' · friend avatar')
-    }catch{}
+    }catch{ /* Unfinished JSON still has a usable file name. */ }
     return path.split('/').pop()!
   }
   private async showImageReferences(path:string){

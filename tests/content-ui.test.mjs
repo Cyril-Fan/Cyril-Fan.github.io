@@ -703,6 +703,64 @@ test('save failure before dispatch leaves no phantom submission and allows anoth
  assert.equal(ui.calls.filter(c=>c.action==='publish').length,1)
  assert.equal(ui.find('刷新上线状态'),undefined)
 })
+test('incomplete publish responses leave the local copy and the original retry key intact',async t=>{
+ const ui=await setup(t)
+ ui.fill('zh.intro','keep this draft');await tick()
+ ui.override(input=>input.action==='publish'?{ok:true,json:async()=>({state:'committed',commitSha:'c'.repeat(40),files:[]})}:null)
+ await ui.root.review();await ui.click('提交所选修改')
+ const {submission,files}=ui.root.space
+ assert.equal(submission.state,'failed')
+ assert.equal(submission.uncertain,true)
+ assert.ok(files[0].content.includes('keep this draft'))
+ assert.equal(ui.calls.some(c=>c.action==='status'),false)
+ ui.override(()=>null)
+ await ui.click('安全重试同一提交')
+ assert.deepEqual(ui.calls.filter(c=>c.action==='publish').map(c=>c.requestId),[submission.requestId,submission.requestId])
+ assert.equal(ui.root.space.files.length,0)
+})
+
+test('only complete conflict details can be used to rebase an edit',async t=>{
+ const ui=await setup(t),remote={path:git.PROFILE,current:profile,currentSha:'d'.repeat(40)}
+ ui.fill('zh.intro','my text');await tick()
+ let detail=[remote,{path:git.PROFILE}]
+ ui.override(input=>input.action==='publish'?{ok:false,status:409,json:async()=>({error:'conflict',detail})}:null)
+ await ui.root.review();await ui.click('提交所选修改')
+ assert.equal(ui.find('采用此合并结果'),undefined)
+ assert.ok(ui.root.space.files[0].content.includes('my text'))
+ detail=[remote]
+ await ui.click('安全重试同一提交')
+ assert.ok(ui.find('采用此合并结果'))
+ assert.ok(ui.root.space.files[0].content.includes('my text'))
+})
+
+test('article preview skips pending image deletions and preserves the source',async t=>{
+ const ui=await setup(t),frame=await createPreviewDocument(ui,'pending-image'),preview=observePreview(ui,frame)
+ const src='/media/removed.webp'
+ ui.root.edit('public'+src,null,'base64')
+ ui.fill('heroImage.src',src)
+ const area=ui.root.querySelector('[aria-label="Markdown 正文"]')
+ area.value='![alt]('+src+')\n\nUnchanged text'
+ area.dispatchEvent(new ui.w.Event('input',{bubbles:true}))
+ preview.signal('cyril-preview-ready');await previewTick()
+ assert.equal(preview.latest().images[src],null)
+ assert.equal(preview.latest().data.heroImage,undefined)
+ assert.equal(preview.latest().body,area.value)
+ assert.equal(ui.root.querySelector('[name="heroImage.src"]').value,src)
+ assert.equal(ui.calls.some(c=>c.action==='read'&&c.paths.includes('public'+src)),false)
+})
+
+test('changing an image while a read is pending keeps the newest selection',async t=>{
+ const ui=await setup(t),path='public/media/slow.webp'
+ ui.root.entries.push({path,kind:'media',sha:'a'.repeat(40),writable:true})
+ let finish
+ ui.override(input=>input.action==='read'&&input.paths.includes(path)?new Promise(r=>finish=r):null)
+ ui.fill('photo',git.publicImage(path));await tick()
+ ui.fill('photo','https://fixture.invalid/next.png');await tick()
+ finish({ok:true,json:async()=>({files:[{path,content:'YWJj',encoding:'base64',sha:'a'.repeat(40)}]})});await tick()
+ const img=ui.root.querySelector('[name="photo"]').closest('.cms-image-field').querySelector('img')
+ assert.equal(img.getAttribute('src'),'https://fixture.invalid/next.png')
+})
+
 test('restoring an interrupted dispatch offers manual replay of the original request only',async t=>{
  const ui=await setup(t),copy=recoverFixture()
  copy.submission=publishApi.submissionFor(copy.files,'b'.repeat(40),'original-key')

@@ -48,7 +48,7 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   :global(html[data-preview-compact] body) { padding-top:0; padding-bottom:1rem; }
   :global(html[data-preview-compact] body>div.w-full) { padding:0 1.25rem; }
   :global(html[data-preview-compact] .content-layout) { margin-top:1.25rem; }
-  :global(html[data-preview-compact] .content-sidebar) { top:1.25rem; }
+  :global(html[data-preview-compact] .sidebar-track) { top:1.25rem; }
   .preview-comments {
     border: 1px solid hsl(var(--border));
     border-radius: 0.8rem;
@@ -83,11 +83,14 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   import { tagUrl } from '../../lib/blog-presentation'
   import { tocMarkup } from '../../lib/toc-markup'
 
+  import type { previewLinks } from '../../lib/content-preview'
+  type PreviewPost = ReturnType<typeof previewLinks>['collectionPosts'][number]
+
   function template(id:string){
     const source=document.querySelector<HTMLTemplateElement>('#'+id)!
     return source.content.firstElementChild!.cloneNode(true) as HTMLElement
   }
-  function setCover(node:HTMLElement,post:any){
+  function setCover(node:HTMLElement,post:Pick<PreviewPost,'title'|'heroImage'>){
     const img=node.querySelector('img')
     if(!img)return
     const src=post.heroImage?.src
@@ -102,7 +105,7 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
     img.width=post.heroImage.width||1200
     img.height=post.heroImage.height||630
   }
-  function collectionCard(post:any,en:boolean){
+  function collectionCard(post:PreviewPost,en:boolean){
     const node=template('collection-card')
     const published=new Date(post.publishDate),updated=new Date(post.updatedDate)
     const date=updated>published?updated:published
@@ -156,12 +159,8 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
     const header = document.querySelector<HTMLElement>('[data-preview-header]')!,
       content = document.querySelector<HTMLElement>('[data-preview-body]')!,
       bottom = document.querySelector<HTMLElement>('[data-preview-bottom]')!
-    let html = '',
-      headings: { depth: number; slug: string; text: string }[] = []
     try {
-      const rendered = await renderArticleDocument(body, en)
-      html = rendered.html
-      headings = rendered.headings
+      const { html, headings } = await renderArticleDocument(body, en)
       if (n !== generation) return
       if(kind==='collection'){
         const node=template(data.heroImage?.src?'collection-cover':'collection-header')
@@ -171,12 +170,19 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
         setCover(node,data)
         header.replaceChildren(node)
       }else header.innerHTML=renderArticleHeader(data,{en,minutes:articleMinutes(body,en),fallback:event.data.fallback===true})
-      content.innerHTML = html
-      for (const root of [header, content])
-        for (const image of root.querySelectorAll('img')) {
-          const src = image.getAttribute('src') || ''
-          if (images[src]) image.src = images[src]
+      // Resolve local images before attaching the markup so unavailable files aren't fetched.
+      const article = document.createElement('template')
+      article.innerHTML = html
+      for (const image of article.content.querySelectorAll('img')) {
+        const src = image.getAttribute('src') || ''
+        if (!Object.hasOwn(images,src)) continue
+        if (images[src]) image.src = images[src]
+        else {
+          image.removeAttribute('src')
+          image.alt ||= en ? 'Image unavailable' : '图片暂不可用'
         }
+      }
+      content.replaceChildren(article.content)
       bottom.hidden = kind !== 'post'
       const comments = document.querySelector<HTMLElement>('#comments')!
       comments.hidden = data.comment === false || data.draft === true

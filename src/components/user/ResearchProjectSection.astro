@@ -1,7 +1,9 @@
 ---
+import type { Project } from '../../lib/cms-content'
 import {renderProjects} from '../../lib/page-presentation'
 import {contentImage} from '../../lib/content-image'
 import '../../assets/styles/page-presentation.css'
+interface Props { projects: Project[]; class?: string }
 const {projects,class:className}=Astro.props
 ---
-<div class={className} set:html={renderProjects(projects.map((p:Record<string,any>)=>({...p,image:contentImage(p.image,'src/assets/projects/index.md')})),Astro.currentLocale==='en')} />
+<div class={className} set:html={renderProjects(projects.map(p=>({...p,image:contentImage(p.image,'src/assets/projects/index.md')})),Astro.currentLocale==='en')} />

@@ -41,6 +41,22 @@ async function check(path,en,dark,width,keep=false){
     const sidebar=doc.querySelector('aside .content-sidebar')
     const toc=sidebar?.querySelector('toc-heading')
     if(width>=768&&toc&&sidebar.clientHeight>toc.offsetHeight+1)findings.push('short TOC stretched under navigation')
+    if(width>=768&&toc&&path==='academic/'){
+      // Exercise a short, scrollable page as well as the full-height layout.
+      const view=f.contentWindow
+      f.height=720
+      await Promise.allSettled(doc.getAnimations().filter(a=>a.animationName==='fade-in-up').map(a=>a.finished))
+      const top=()=>toc.getBoundingClientRect().top
+      const scroll=y=>view.scrollTo({top:y,behavior:'instant'})
+      scroll(40)
+      const sticky=top()
+      scroll(root.scrollHeight)
+      const bottom=top()
+      if(bottom>=sticky-1||bottom<doc.querySelector('header-component').getBoundingClientRect().bottom)
+        findings.push('TOC footer clearance '+sticky.toFixed(1)+' → '+bottom.toFixed(1))
+      scroll(0)
+      f.height=height
+    }
   }
   if(path==='blog/all/'){
     const categories=doc.querySelectorAll('#blog-categories [aria-current="page"]')

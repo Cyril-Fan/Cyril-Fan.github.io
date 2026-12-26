@@ -10,7 +10,11 @@ export async function encodeCMSImage(canvas:HTMLCanvasElement):Promise<Blob> {
   try {
     const bytes=await new Promise<ArrayBuffer>((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('图片转换超时，请缩小图片后重试。')),60000)
-      worker.onmessage=event=>{clearTimeout(timer);event.data.error?reject(new Error(event.data.error)):resolve(event.data.bytes)}
+      worker.onmessage=event=>{
+        clearTimeout(timer)
+        if(event.data.error)reject(new Error(event.data.error))
+        else resolve(event.data.bytes)
+      }
       worker.onerror=()=>{clearTimeout(timer);reject(new Error('图片转换工具加载失败，请检查网络后重试。'))}
       worker.postMessage(pixels,[pixels.data.buffer])
     })

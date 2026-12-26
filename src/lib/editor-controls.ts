@@ -10,36 +10,39 @@ type EditorUI = {
   confirm: (title:string,lines:string[])=>Promise<boolean>
   markdownArea: (value:string,change:(text:string)=>void)=>HTMLElement
   imageUrl: (url:string)=>Promise<string>
-  imagePicker: (use:(path:string)=>unknown,avatar?:boolean)=>Promise<void>
+  imagePicker: (use:(path:string)=>unknown)=>Promise<void>
 }
 
-export function renderFields(ui:EditorUI,fields:Field[],value:any,changed:()=>void,prefix=''):HTMLElement{
+export function renderFields(ui:EditorUI,fields:Field[],value:Record<string,unknown>,changed:()=>void,prefix=''):HTMLElement{
     const box=el('div','','cms-form')
     for(const f of fields){
       const title=ui.en?(f.en||f.label):f.label
       if(f.type==='group'){
+        const group=value[f.key]??=(f.key==='education'?{first:'',second:''}:{})
+        if(typeof group!=='object'||Array.isArray(group))throw new Error('Invalid field group')
         if(f.key==='education'){
-          value[f.key]??={first:'',second:''}
-          const section=el('section','','cms-form');section.append(el('h3',title),el('p',ui.t('每框依次填写学校、专业、就读时间，各占一行。第二学历留空则不显示；填写后排在第一学历上方。','Enter school, major and dates on separate lines. Leave the second education empty to hide it; otherwise it appears first.'),'cms-hint'),renderFields(ui,f.fields!,value[f.key],changed,prefix+f.key+'.'));box.append(section);continue
+          const section=el('section','','cms-form');section.append(el('h3',title),el('p',ui.t('每框依次填写学校、专业、就读时间，各占一行。第二学历留空则不显示；填写后排在第一学历上方。','Enter school, major and dates on separate lines. Leave the second education empty to hide it; otherwise it appears first.'),'cms-hint'),renderFields(ui,f.fields!,group as Record<string,unknown>,changed,prefix+f.key+'.'));box.append(section);continue
         }
-        const details=el('details');details.open=!prefix&&(!['zh','en'].includes(f.key)||f.key===(ui.en?'en':'zh'));details.append(el('summary',title));value[f.key]??={}
-        details.append(renderFields(ui,f.fields!,value[f.key],changed,prefix+f.key+'.'));box.append(details);continue
+        const details=el('details');details.open=!prefix&&(!['zh','en'].includes(f.key)||f.key===(ui.en?'en':'zh'));details.append(el('summary',title))
+        details.append(renderFields(ui,f.fields!,group as Record<string,unknown>,changed,prefix+f.key+'.'));box.append(details);continue
       }
       if(f.type==='list'){
-        value[f.key]??=[];const section=el('section','','cms-array');section.append(el('h3',title))
+        const items=value[f.key]??=[]
+        if(!Array.isArray(items))throw new Error('Invalid field list')
+        const section=el('section','','cms-array');section.append(el('h3',title))
         const rows=el('div');section.append(rows)
-        const expanded=new Set<any>()
-        const render=()=>{rows.replaceChildren();value[f.key].forEach((item:any,i:number)=>{
+        const expanded=new Set<Record<string,unknown>>()
+        const render=()=>{rows.replaceChildren();items.forEach((item:Record<string,unknown>,i:number)=>{
           const row=el('details','','cms-row'),summary=el('summary');row.open=expanded.has(item)
           const updateTitle=()=>{summary.textContent=(i+1)+'. '+(item.title||item.name||item.type||title)};updateTitle();row.append(summary)
           row.addEventListener('toggle',()=>{if(row.isConnected){if(row.open)expanded.add(item);else expanded.delete(item)}})
           const controls=el('div','','cms-row-footer')
-          const move=(delta:number)=>{const j=i+delta;if(j<0||j>=value[f.key].length)return;expanded.add(item);[value[f.key][i],value[f.key][j]]=[value[f.key][j],value[f.key][i]];changed();render();rows.children[j]?.querySelector<HTMLElement>('summary')?.focus()}
-          for(const [delta,label]of [[-1,ui.t('上移','Move up')],[1,ui.t('下移','Move down')]] as const){const button=ui.btn(delta===-1?'↑':'↓',()=>move(delta));button.title=label;button.setAttribute('aria-label',label);button.disabled=i+delta<0||i+delta>=value[f.key].length;controls.append(button)}
-          controls.append(ui.btn(ui.t('移除','Remove'),async()=>{if(await ui.confirm(ui.t('移除此条目？','Remove this item?'),[item.title||item.name||title])){value[f.key].splice(i,1);expanded.delete(item);changed();render()}}))
+          const move=(delta:number)=>{const j=i+delta;if(j<0||j>=items.length)return;expanded.add(item);[items[i],items[j]]=[items[j],items[i]];changed();render();rows.children[j]?.querySelector<HTMLElement>('summary')?.focus()}
+          for(const [delta,label]of [[-1,ui.t('上移','Move up')],[1,ui.t('下移','Move down')]] as const){const button=ui.btn(delta===-1?'↑':'↓',()=>move(delta));button.title=label;button.setAttribute('aria-label',label);button.disabled=i+delta<0||i+delta>=items.length;controls.append(button)}
+          controls.append(ui.btn(ui.t('移除','Remove'),async()=>{if(await ui.confirm(ui.t('移除此条目？','Remove this item?'),[String(item.title||item.name||title)])){items.splice(i,1);expanded.delete(item);changed();render()}}))
           row.append(renderFields(ui,f.fields!,item,()=>{changed();updateTitle()},prefix+f.key+'.'+i+'.'),controls);rows.append(row)
         })};render()
-        const footer=el('div','','cms-row-footer');footer.append(ui.btn(ui.t('添加条目','Add item'),()=>{const defaults=(fields:Field[]):any=>Object.fromEntries(fields.map(x=>[x.key,x.type==='group'?defaults(x.fields!):x.type==='list'?[]:x.type==='checkbox'?false:x.type==='select'?x.options?.[0]||'':x.type==='number'?undefined:'']));const item=defaults(f.fields!);value[f.key].push(item);expanded.add(item);changed();render();rows.lastElementChild?.querySelector<HTMLInputElement>('input')?.focus()}));section.append(footer);box.append(section);continue
+        const footer=el('div','','cms-row-footer');footer.append(ui.btn(ui.t('添加条目','Add item'),()=>{const defaults=(fields:Field[]):Record<string,unknown>=>Object.fromEntries(fields.map(x=>[x.key,x.type==='group'?defaults(x.fields!):x.type==='list'?[]:x.type==='checkbox'?false:x.type==='select'?x.options?.[0]||'':x.type==='number'?undefined:'']));const item=defaults(f.fields!);items.push(item);expanded.add(item);changed();render();rows.lastElementChild?.querySelector<HTMLInputElement>('input')?.focus()}));section.append(footer);box.append(section);continue
       }
       const label=el('label',title),id='field-'+prefix+f.key
       if(f.type==='markdown'){const area=ui.markdownArea(String(value[f.key]||''),text=>{value[f.key]=text;changed()});const input=area.querySelector('textarea')!;input.id=id;label.htmlFor=id;const group=el('div');group.append(label,area);box.append(group);continue}
@@ -49,7 +52,7 @@ export function renderFields(ui:EditorUI,fields:Field[],value:any,changed:()=>vo
       if(input instanceof HTMLSelectElement)for(const option of f.options||[]){const o=el('option',optionLabel(option,ui.en));o.value=option;input.append(o)}
       if(input instanceof HTMLInputElement)input.type=f.type==='checkbox'?'checkbox':f.type==='date'?'date':f.type==='number'?'number':'text'
       if(f.type==='checkbox')(input as HTMLInputElement).checked=value[f.key]===true
-      else input.value=value[f.key]??''
+      else input.value=String(value[f.key]??'')
       input.addEventListener('input',()=>{
         if(f.type==='checkbox')value[f.key]=(input as HTMLInputElement).checked
         else if(f.type==='number')value[f.key]=input.value===''?undefined:Number(input.value)
@@ -72,9 +75,20 @@ export function renderFields(ui:EditorUI,fields:Field[],value:any,changed:()=>vo
       let showImage=async()=>{}
       if(f.type==='image'){
         const image=el('img');image.alt=title;image.className='cms-field-image';image.hidden=!value[f.key]
-        showImage=async()=>{image.hidden=!value[f.key];if(value[f.key])try{image.src=await ui.imageUrl(value[f.key])}catch{image.removeAttribute('src');image.alt=ui.t('暂时无法预览','Preview unavailable')}}
+        showImage=async()=>{
+          const src=input.value
+          image.hidden=!src
+          if(!src){image.removeAttribute('src');return}
+          try{
+            const resolved=await ui.imageUrl(src)
+            if(input.value===src){image.src=resolved;image.alt=title}
+          }catch{
+            if(input.value!==src)return
+            image.removeAttribute('src');image.alt=ui.t('暂时无法预览','Preview unavailable')
+          }
+        }
         const controls=el('div','','cms-field-actions')
-        controls.append(ui.btn(ui.t('选择 / 上传图片','Select / upload image'),()=>ui.imagePicker(path=>{value[f.key]=path;input.value=path;changed();void showImage()},f.key==='avatar')))
+        controls.append(ui.btn(ui.t('选择 / 上传图片','Select / upload image'),()=>ui.imagePicker(path=>{value[f.key]=path;input.value=path;changed();void showImage()})))
         if(!(ui.current===PROFILE&&f.key==='avatar'))controls.append(ui.btn(ui.t('清除','Clear'),()=>{value[f.key]='';input.value='';changed();void showImage()}))
         const group=el('div','','cms-image-field');group.append(label,controls,image)
         if(ui.current===PROFILE&&f.key==='avatar')group.append(el('p',ui.t('发布前仅本地暂存。发布时头像、资料引用和可安全清理的旧图一起提交；主页、站长评论与固定友链头像地址同步更新。','Local only until Publish. The avatar, profile reference and safe unused-image removal are committed together; home, owner comments and the permanent avatar URL stay in sync.'),'cms-hint'))

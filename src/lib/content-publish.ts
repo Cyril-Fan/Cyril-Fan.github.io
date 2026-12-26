@@ -4,6 +4,29 @@ import { PROFILE_URL_FIELDS } from '../../supabase/functions/_shared/content-rul
 import { sortFriends } from './friends.ts'
 import type { LocalFile, Submission } from './content-local'
 
+export type FileConflict = { path:string; current:string|null; currentSha:string|null }
+export function isFileConflict(value:unknown):value is FileConflict {
+  return typeof value==='object' && value!==null &&
+    'path' in value && typeof value.path==='string' &&
+    'current' in value && (value.current===null || typeof value.current==='string') &&
+    'currentSha' in value && (value.currentSha===null || typeof value.currentSha==='string')
+}
+
+type PublishResult = { files:NonNullable<Submission['files']> } &
+  ({ state:'committed'; commitSha:string } | { state:'unchanged' })
+
+// Never discard a local change based on a partial acknowledgement.
+export function confirmsSubmission(result:unknown, sub:Submission):result is PublishResult {
+  if(!result || typeof result!=='object' || !('state' in result) || !('files' in result))return false
+  if(result.state!=='unchanged' && (result.state!=='committed' || !('commitSha' in result) ||
+    typeof result.commitSha!=='string' || !result.commitSha))return false
+  const files=result.files
+  return Array.isArray(files) && files.length===sub.changes.length && sub.changes.every(change=>{
+    const file=files.find(f=>f?.path===change.path)
+    return file && (change.content===null ? file.sha===null : typeof file.sha==='string' && file.sha.length>0)
+  })
+}
+
 export function submissionFor(files:LocalFile[],baseHead:string,requestId:string):Submission{
   return {requestId,baseHead,state:'sending',
     changes:files.map(({path,baseSha,content,encoding})=>({path,baseSha,content,encoding})),
