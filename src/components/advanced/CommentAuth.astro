@@ -95,6 +95,13 @@ const en = lang === 'en'
       const { signal } = this.controller
       this.hidePasswords = bindPasswordVisibility(this, this.language, signal, () => this.mode === 'login' && !this.busy)
       this.querySelector<HTMLFormElement>('[data-auth-form]')?.addEventListener('submit', this.submit, { signal })
+      this.field<HTMLInputElement>('[name=password]').addEventListener('input', () => {
+        const password = this.field<HTMLInputElement>('[name=password]')
+        if (password.getAttribute('aria-invalid') === 'true') {
+          password.removeAttribute('aria-invalid')
+          this.message('')
+        }
+      }, { signal })
       this.querySelector<HTMLButtonElement>('[data-signout]')?.addEventListener('click', this.signOut, { signal })
       this.addEventListener('comment-auth-open', () => {
         if (this.busy) return
@@ -108,6 +115,7 @@ const en = lang === 'en'
       this.querySelector<HTMLButtonElement>('[data-auth-close]')?.addEventListener('click', () => {
         if (this.busy) return
         this.guestExpanded = false
+        this.message('')
         this.field<HTMLElement>('[data-guest]').hidden = true
         this.field<HTMLElement>('[data-account]').hidden = true
         this.field<HTMLInputElement>('[name=password]').value = ''
@@ -136,8 +144,11 @@ const en = lang === 'en'
     private message(value: string, error = false) {
       if (!this.isConnected) return
       const message = this.field<HTMLElement>('[data-message]')
-      message.textContent = value
+      const guest = this.field<HTMLElement>('[data-guest]')
+      const anchor = error && !guest.hidden ? this.field<HTMLFormElement>('[data-auth-form]') : guest
+      if (anchor.nextElementSibling !== message) anchor.after(message)
       message.setAttribute('role', error ? 'alert' : 'status')
+      message.textContent = value
     }
 
     private setBusy(value: boolean) {
@@ -152,6 +163,7 @@ const en = lang === 'en'
       this.mode = mode
       this.hidePasswords?.()
       const password = this.field<HTMLInputElement>('[name=password]')
+      password.removeAttribute('aria-invalid')
       const needsPassword = mode === 'login' || mode === 'signup'
       this.field<HTMLElement>('[data-password-row]').hidden = !needsPassword
       password.required = needsPassword
@@ -225,6 +237,7 @@ const en = lang === 'en'
       const action = this.mode
       const connection = this.controller
       if (action === 'signup' && !validateCommentPassword(password)) {
+        passwordField.setAttribute('aria-invalid', 'true')
         this.message(this.say('新密码至少需要 8 个字符。', 'Your new password needs at least 8 characters.'), true)
         passwordField.focus()
         return
@@ -314,6 +327,9 @@ const en = lang === 'en'
   [data-context='comments'] .auth-primary { margin-block-start:.5rem; }
   .auth-guest-panel .auth-privacy { margin:.65rem 0 0; }
   [data-message]:empty { display:none; }
+  [data-message][role='alert'] { color:#b42318; }
+  :global(.dark) [data-message][role='alert'] { color:#fda4a4; }
+  .auth-guest-panel .auth-input:is(:user-invalid,[aria-invalid='true']) { border-color:#d45146; }
   .auth-input {
     width: 100%;
     min-width: 0;

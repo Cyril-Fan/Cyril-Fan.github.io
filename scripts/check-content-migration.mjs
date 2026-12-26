@@ -77,6 +77,12 @@ A footnote[^1].
   assert.equal(code,0,'Fixture build must succeed')
   assert.ok((await readFile(join(output,'pagefind/pagefind.js'),'utf8')).length>100,'Pagefind output must be written successfully')
   for (const locale of ['', 'en/']) {
+    for (const category of ['technical', 'life', 'tech', 'daily', 'all']) {
+      const page = parse(await readFile(join(output,locale,'blog',category,'index.html'),'utf8'))
+      const alias = category === 'technical' || category === 'life'
+      assert.equal(!!page.querySelector('html[data-pagefind-ignore="all"]'), alias, category)
+      assert.equal(!!page.querySelector('[data-pagefind-body]'), !alias, category)
+    }
     const nested=await readFile(join(output,locale,'blog/tech/migration-nested/index.html'),'utf8');assert.match(nested,/shiki/);assert.match(nested,/data-code-language="cpp"/)
     const nestedCollection=await readFile(join(output,locale,'collection/tech/migration-nested/index.html'),'utf8');assert.match(nestedCollection,/blog\/tech\/migration-nested/)
     const cmsHTML=parse(await readFile(join(output,locale,'blog/migration-cms/index.html'),'utf8'))

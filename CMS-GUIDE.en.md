@@ -11,7 +11,9 @@ Local saves encrypt images separately and reuse unchanged bytes within the same 
 2. Open a file or create content. Edits and new images are automatically saved in this browser, without changing GitHub.
 3. Use the Markdown toolbar. Articles open with the editor on the left and the current full article preview on the right; drag the divider to resize or double-click it to reset. Phones start in Edit mode. Switch between Edit and Article preview; the active mode is highlighted. Preview-only mode hides formatting tools. Tools use the text selection or cursor.
 4. Choose Review & publish. Review additions, edits and deletions. Images used by a single document appear underneath it. Use Show file paths to tell similar names apart. Select what to submit. Required uploads follow the selected files. Hidden posts and their exclusive images start unchecked. If submitted, their sources are public on GitHub.
-5. Submit the selection as one Git commit. The editor distinguishes pending verification, building and build failure. “Published live” means the public release includes the commit. If verification is unavailable, reconnect and check the status of the existing submission.
+5. Submit the selection as one Git commit. The bottom bar shows local save status separately from the deployment of your submitted version. You can keep editing during the build. “Published live” means the public site includes that commit. If verification is unavailable, reconnect and choose **Refresh deployment** to check the same commit.
+
+When validation fails, choose **Edit file** to expand the relevant section and focus the field for common errors. For malformed source, use **Edit source**. If a local save fails, keep the page open, export your copy, and check that a later save succeeds before leaving.
 
 GitHub is public. A committed `draft: true` article is hidden from the website but its source remains public. Keep genuinely private work in the local browser copy.
 
@@ -37,7 +39,7 @@ About follows the titles and order of Academic research interests in each langua
 - Safe MDX accepts standalone static Aside, Collapse, Spoiler and Steps tags with literal type/title attributes. Imports, exports, JavaScript expressions, event handlers and arbitrary components are not executed. Raw HTML is displayed as text.
 - Collections: `src/content/collection/<category>/<folder>/index.md`, managed inside each Blog category; bilingual metadata, cover, body and an ordered list of article slugs.
 - Friends: edit the canonical JSON, upload/choose avatars, add optional feeds. Names always display in dictionary order.
-- Academic: bilingual background, CV, interests, complete publication/author/link fields and projects with images, status and ordering.
+- Academic supports bilingual background, CV, interests, publication and author details, links, images, project status and ordering. Each language hides empty publication and project sections and their table of contents entries. They return automatically when you add items.
 
 Academic item headings update as you type. Reordering keeps the item expanded, unavailable directions are disabled, and adding an item opens it and focuses its first input.
 

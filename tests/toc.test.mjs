@@ -111,8 +111,9 @@ test('missing headings do not break section highlighting or finite progress', (c
   flushFrame()
   assert.equal(progress('first').classList.contains('readed'), true)
   assert.equal(link('second').getAttribute('aria-current'), 'location')
-  assert.equal(link('second').classList.contains('rounded-t-2xl'), true)
-  assert.equal(link('third').classList.contains('rounded-b-2xl'), true)
+  assert.equal(link('second').classList.contains('rounded-2xl'), true)
+  assert.equal(link('third').classList.contains('highlight'), false)
+  assert.equal(progress('third').classList.contains('highlight-bg'), true)
 
   geometry.second = geometry.first
   geometry.third = geometry.first
@@ -145,6 +146,7 @@ test('disconnect cancels pending work, releases observers and reconnects clicks 
   assert.equal(scrolled[0].id, 'second')
   assert.equal(scrolled[0].options.behavior, 'smooth')
   assert.equal(window.location.hash, '#second')
+  assert.equal(window.document.activeElement.id, 'second')
   flushFrame()
   assert.doesNotThrow(() => window.Function(compiled)(), 'Loading the module twice must not redefine its custom element')
 })
@@ -164,6 +166,24 @@ test('content reflow updates progress and reduced motion keeps anchor scrolling 
   link('third').dispatchEvent(modifiedClick)
   assert.equal(modifiedClick.defaultPrevented, false)
   assert.equal(scrolled.length, 1)
+})
+
+test('reading position accounts for header space and short pages only highlight the requested heading', t => {
+  const {window, toc, link, geometry, flushFrame} = setup(t)
+  geometry.scrollY = geometry.second - 96
+  toc.updatePositionAndStyle()
+  assert.equal(link('second').getAttribute('aria-current'), 'location')
+  assert.equal(toc.querySelectorAll('.highlight').length, 1)
+  Object.assign(geometry, {scrollY:0, first:160, second:340, third:510, bottom:630})
+  link('third').click(); flushFrame()
+  assert.equal(link('third').getAttribute('aria-current'), 'location')
+  assert.equal(toc.querySelectorAll('.highlight').length, 1)
+  window.history.replaceState(null, '', '#second')
+  window.dispatchEvent(new window.Event('hashchange')); flushFrame()
+  assert.equal(toc.querySelector('.highlight').textContent, 'second')
+  Object.assign(geometry, {scrollY:520})
+  toc.updatePositionAndStyle()
+  assert.equal(toc.querySelector('.highlight').textContent, 'third')
 })
 
 test('a page without article content remains safe to connect and disconnect', (context) => {

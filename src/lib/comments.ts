@@ -504,9 +504,12 @@ export class SiteComments extends HTMLElement {
     const expand=()=>{this.expandedComments.add(id);update()}
     toggle.addEventListener('click',()=>{
       if(this.expandedComments.has(id)) {
+        const before=toggle.getBoundingClientRect().top
         this.expandedComments.delete(id); update()
-        // Keep the control reachable when a very long comment shrinks above it.
-        if(toggle.getBoundingClientRect().top<80) toggle.scrollIntoView?.({block:'center'})
+        // Keep the reader at the same control, allowing for the browser's own scroll anchoring.
+        const after=toggle.getBoundingClientRect().top
+        if(after<before && before>=80 && before<window.innerHeight)
+          window.scrollBy({top:after-before,behavior:'instant'})
       } else expand()
     },options)
     // Keyboard navigation and footnote anchors must never land in clipped content.

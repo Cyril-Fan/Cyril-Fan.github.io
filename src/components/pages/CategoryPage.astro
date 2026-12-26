@@ -13,6 +13,7 @@ const en = Astro.currentLocale === 'en'
 interface Props {
   page: Page<CollectionEntry<'blog'>|CollectionEntry<'blogEn'>>
   hasPosts: boolean
+  isAlias: boolean
   uniqueTags: string[]
   collectionsCount: number
   category: string
@@ -33,15 +34,15 @@ const meta = {
 }
 ---
 
-<PageLayout {meta}>
+<PageLayout {meta} excludeFromSearch={Astro.props.isAlias}>
   <main class='mt-6 lg:mt-10'>
     <div id='content-header' class='animate'>
-      <div class='category-nav-wrapper mb-6 mt-6 sm:mt-10'>
+      <div class='category-nav-wrapper mb-6 mt-6 flex flex-wrap items-center gap-x-3 sm:mt-10'>
         <h1 class='inline-block text-3xl font-medium'>{categoryDisplayName}</h1>
-        <div class='category-nav-arrows ml-3 inline-flex gap-1 align-middle'>
+        <div class='category-nav-arrows inline-flex gap-1'>
           <a
             href={`${prefix}/blog/${prevCategory}`}
-            class='flex h-8 w-8 items-center justify-center transition-colors hover:text-primary'
+            class='flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-muted hover:text-primary md:size-8'
             title={`${en?'Previous: ':'上一个分类：'}${categoryMapProp[prevCategory] || prevCategory}`}
             aria-label={`${en?'Go to ':'前往'}${categoryMapProp[prevCategory] || prevCategory}${en?'':'分类'}`}
           >
@@ -49,7 +50,7 @@ const meta = {
           </a>
           <a
             href={`${prefix}/blog/${nextCategory}`}
-            class='flex h-8 w-8 items-center justify-center transition-colors hover:text-primary'
+            class='flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-muted hover:text-primary md:size-8'
             title={`${en?'Next: ':'下一个分类：'}${categoryMapProp[nextCategory] || nextCategory}`}
             aria-label={`${en?'Go to ':'前往'}${categoryMapProp[nextCategory] || nextCategory}${en?'':'分类'}`}
           >
@@ -60,10 +61,10 @@ const meta = {
     </div>
     {
       page.data.length === 0 ? (
-        <section id='content' class='animate rounded-xl border border-border bg-card px-6 py-10 text-center'>
+        <section id='content' data-pagefind-ignore class='animate rounded-xl border border-border bg-card px-6 py-10 text-center'>
           <h2 class='text-xl font-medium'>{en?'No posts yet':'暂无文章'}</h2>
           <p class='mt-3 text-muted-foreground'>{en?'Research notes, technical articles and everyday reflections will appear here.':'后续将在这里分享科研、技术与日常记录。'}</p>
-          {Astro.props.hasPosts && <a class='mt-6 inline-block text-sm hover:text-primary' href={prefix+'/archives'}>{en?'Browse the archives':'查看文章归档'} →</a>}
+          {Astro.props.hasPosts && <a class='mt-6 inline-block text-sm hover:text-primary' href={prefix+'/blog/all'}>{en?'View all posts':'查看全部文章'} →</a>}
         </section>
       ) : (
         <div class='grid gap-y-16 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] sm:gap-x-8'>

@@ -24,9 +24,12 @@ const sections=[['profile','首页与关于','Home & About'],['blog','博客','B
         </div>
         <div data-category-tools class='cms-category-tools' hidden><button type='button' data-back-blog><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path class='cms-back-shaft' d='M6 12h13'/><path class='cms-back-head' d='m12 7-6 5 6 5'/></svg><span>{t('博客','Blog')}</span></button><strong data-category-name></strong><div class='cms-category-actions'><button type='button' data-create>{t('新建文章','New article')}</button><button type='button' data-create-collection>{t('新建合集','New collection')}</button></div></div>
         <p data-message class='cms-message' role='status' aria-live='polite'></p>
-        <div data-submission class='cms-submission' role='status' aria-live='polite'></div>
         <div class='cms-workspace'><aside class='cms-sidebar' hidden><div data-list class='cms-list'></div></aside><section data-editor class='cms-editor' aria-label={t('内容编辑区','Content editor')}></section></div>
-        <footer class='cms-publish-bar'><span data-save role='status'>{t('与 GitHub 一致','Matches GitHub')}</span><button type='button' data-review class='cms-primary' disabled>{t('检查并发布','Review & publish')}</button></footer>
+        <footer class='cms-publish-bar'>
+          <span data-save role='status'>{t('与 GitHub 一致','Matches GitHub')}</span>
+          <button type='button' data-review class='cms-primary' disabled>{t('检查并发布','Review & publish')}</button>
+          <div data-submission class='cms-submission' role='status' aria-live='polite'></div>
+        </footer>
       </div>
       <dialog class='cms-dialog' aria-labelledby='cms-dialog-heading'><form method='dialog'><button class='cms-dialog-close' aria-label={t('关闭','Close')} value='close'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg></button></form><div data-dialog></div></dialog>
     </content-editor>

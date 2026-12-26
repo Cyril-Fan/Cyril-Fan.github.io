@@ -55,12 +55,21 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       if (!this.contentElement) return
       const windowHeight = window.innerHeight
       const contentBottom = this.contentElement.getBoundingClientRect().bottom
+      // A section can still be visible above the next title's scroll margin.
+      // Pick a single reading position, independent of the thin progress bars.
+      const readingLine = Math.max(100, Math.min(160, windowHeight / 5))
+      const atEnd = window.scrollY + windowHeight >= document.documentElement.scrollHeight - 2
+      const rects = this.headings.map(el => el.getBoundingClientRect())
+      let currentSlug: string | undefined = this.headings[0]?.id
+      let target = window.location.hash.slice(1)
+      try { target = decodeURIComponent(target) } catch { /* Unrelated fragment. */ }
       this.headingProgress = {}
 
       this.headings.forEach((el, index) => {
-        const headingRect = el.getBoundingClientRect()
+        const headingRect = rects[index]
         const sectionStart = headingRect.top
-        const sectionEnd = this.headings[index + 1]?.getBoundingClientRect().top ?? contentBottom
+        const sectionEnd = rects[index + 1]?.top ?? contentBottom
+        if (sectionStart <= readingLine) currentSlug = el.id
         // A collapsed or empty section still has finite progress.
         const titleHeight = /^H[2-6]$/.test(el.tagName) ? headingRect.height : 0
         const sectionHeight = Math.max(1, sectionEnd - sectionStart - titleHeight)
@@ -72,16 +81,19 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
         }
       })
 
-      const currentSlug = this.headings.find((heading) => this.headingProgress[heading.id]?.inView)?.id
-      this.tocLinks.forEach(({ element: el, progressBar: bar, slug }, i) => {
+      // At the bottom a short section cannot always be aligned at the top.
+      const destination = rects[this.headings.findIndex(h => h.id === target)]
+      if (destination && destination.top >= 0 && destination.top < windowHeight &&
+          (atEnd || destination.top <= readingLine)) currentSlug = target
+      else if (atEnd && window.scrollY > 0) currentSlug = this.headings.at(-1)?.id
+
+      this.tocLinks.forEach(({ element: el, progressBar: bar, slug }) => {
         const { inView, progress } = this.headingProgress[slug] ?? { inView: false, progress: 0 }
-        const previousSlug = this.tocLinks[i - 1]?.slug
-        const nextSlug = this.tocLinks[i + 1]?.slug
-        el.classList.toggle('highlight', inView)
-        el.classList.toggle('highlight-bg-translucent', inView)
-        el.classList.toggle('rounded-t-2xl', inView && !(previousSlug && this.headingProgress[previousSlug]?.inView))
-        el.classList.toggle('rounded-b-2xl', inView && !(nextSlug && this.headingProgress[nextSlug]?.inView))
-        if (slug === currentSlug) el.setAttribute('aria-current', 'location')
+        const active = slug === currentSlug
+        el.classList.toggle('highlight', active)
+        el.classList.toggle('highlight-bg-translucent', active)
+        el.classList.toggle('rounded-2xl', active)
+        if (active) el.setAttribute('aria-current', 'location')
         else el.removeAttribute('aria-current')
         if (bar) {
           bar.classList.toggle('readed', !inView && progress === 1)
@@ -125,14 +137,18 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
           if(mobileMenu)mobileMenu.open=false
           const fragment = link.element.getAttribute('href') || ''
           if (window.location.hash !== fragment) history.pushState(null, '', fragment)
+          if (!directHeading.hasAttribute('tabindex')) directHeading.tabIndex = -1
+          directHeading.focus({ preventScroll: true })
           directHeading.scrollIntoView({
             behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
           })
-          this.requestUpdate()
+          window.dispatchEvent(new Event('toc:navigate'))
         }, { signal })
       })
 
       window.addEventListener('scroll', this.requestUpdate, { passive: true, signal })
+      window.addEventListener('toc:navigate', this.requestUpdate, { signal })
+      window.addEventListener('hashchange', this.requestUpdate, { signal })
       window.addEventListener('resize', this.requestUpdate, { passive: true, signal })
       window.addEventListener('load', this.requestUpdate, { once: true, signal })
       this.contentElement?.addEventListener('load', this.requestUpdate, { capture: true, signal })

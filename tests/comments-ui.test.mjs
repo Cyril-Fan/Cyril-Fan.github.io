@@ -274,7 +274,11 @@ for (const language of ['zh', 'en']) {
     await until(()=>ui.select('[data-list]').getAttribute('aria-busy')==='false','refresh expanded comments')
     assert.equal(toggle().getAttribute('aria-expanded'),'true')
     assert.equal(ui.textarea.value,'Preserve the unfinished reply')
+    const offsets=[]
+    ui.window.scrollBy=options=>offsets.push(options.top)
+    toggle().getBoundingClientRect=()=>({top:viewport().classList.contains('is-collapsed') ? -170 : 420})
     toggle().click()
+    assert.deepEqual(offsets,[-590],'Collapsing keeps the button under the pointer')
     assert.equal(toggle().getAttribute('aria-expanded'),'false')
     ui.select(`#comment-${row(1).id} .comment-body a`).focus()
     assert.equal(toggle().getAttribute('aria-expanded'),'true')

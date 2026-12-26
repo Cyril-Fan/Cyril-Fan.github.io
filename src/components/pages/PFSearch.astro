@@ -2,7 +2,7 @@
 import '@pagefind/default-ui/css/ui.css'
 ---
 
-<site-search>
+<site-search data-pagefind-ignore>
   <aside class='form my-4'>
     {
       import.meta.env.DEV ? (
@@ -31,8 +31,12 @@ import '@pagefind/default-ui/css/ui.css'
         onIdle(async () => {
           // @ts-expect-error — Missing types for @pagefind/default-ui package.
           const { PagefindUI } = await import('@pagefind/default-ui')
+          const saved = history.state?.siteSearch
+          const query = previousSearch || saved?.query
           const search = new PagefindUI({
             element: '#site-search',
+            autofocus: !query && document.activeElement === document.body &&
+              window.matchMedia('(min-width: 768px) and (pointer: fine)').matches,
             baseUrl: import.meta.env.BASE_URL,
             bundlePath: import.meta.env.BASE_URL.replace(/\/$/, '') + '/pagefind/',
             showImages: false,
@@ -60,9 +64,46 @@ import '@pagefind/default-ui/css/ui.css'
               })
             }
           })
-          if (previousSearch) search.triggerSearch(previousSearch)
+          // Save only in the current history entry. Language switches restore separately.
+          const remember = () => {
+            const input = this.querySelector<HTMLInputElement>('.pagefind-ui__search-input')
+            const siteSearch = input?.value ? {
+              query: input.value, y: window.scrollY,
+              rows: this.querySelectorAll('.pagefind-ui__result').length
+            } : null
+            try { history.replaceState({ ...history.state, siteSearch }, '') }
+            catch { /* Navigation remains usable when history writes are disabled. */ }
+          }
+          this.addEventListener('click', event => {
+            if (event.target instanceof Element && event.target.closest('a')) remember()
+          })
+          window.addEventListener('pagehide', remember)
+          if (query) search.triggerSearch(query)
+          if (saved?.query && !previousSearch && (saved.y > 0 || saved.rows > 0)) this.restoreResults(saved.y, saved.rows)
         })
       })
+    }
+
+    private restoreResults(y: number, rows: number) {
+      // Pagefind renders asynchronously. Stop as soon as the reader takes over.
+      const controller = new AbortController()
+      const stop = () => { controller.abort(); observer.disconnect(); clearTimeout(timer) }
+      const observer = new ResizeObserver(() => {
+        const results = this.querySelectorAll('.pagefind-ui__result')
+        if (!results.length || this.querySelector('.pagefind-ui__loading')) return
+        const more = this.querySelector<HTMLButtonElement>('.pagefind-ui__button')
+        if (more && results.length < rows) {
+          more.click()
+          return
+        }
+        window.scrollTo({ top: y, behavior: 'instant' })
+        stop()
+      })
+      const timer = window.setTimeout(stop, 5000)
+      for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown', 'pagehide']) {
+        window.addEventListener(event, stop, { signal: controller.signal, passive: true })
+      }
+      observer.observe(this.querySelector('#site-search')!)
     }
   }
   customElements.define('site-search', SiteSearch)
@@ -80,6 +121,18 @@ import '@pagefind/default-ui/css/ui.css'
     --pagefind-ui-border-radius: calc(var(--radius) + 2px);
     --pagefind-ui-image-border-radius: calc(var(--radius) + 2px);
     --pagefind-ui-image-box-ratio: 3 / 2;
-    --pagefind-ui-font: sans-serif;
+    --pagefind-ui-font: inherit;
+  }
+  #site-search :global(.pagefind-ui__result-excerpt) {
+    font-size:.9375rem;
+    line-height:1.75;
+    color:hsl(var(--muted-foreground));
+    overflow-wrap:anywhere;
+  }
+  #site-search :global(mark) {
+    color:hsl(var(--foreground));
+    background-color:hsl(var(--primary)/.2);
+    border-radius:.2em;
+    padding-inline:.1em;
   }
 </style>

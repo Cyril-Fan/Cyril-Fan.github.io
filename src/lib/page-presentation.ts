@@ -162,37 +162,44 @@ export function renderProjects(items: any[] = [], en = false) {
     })
     .join('')}</div>`
 }
-export const academicHeadings = (en = false) => [
+export const academicHeadings = (en: boolean, data: {publications?: unknown[], projects?: unknown[]}) => [
   { depth: 2, slug: 'about-me', text: en ? 'About Me' : '学术背景' },
   { depth: 2, slug: 'research-interests', text: en ? 'Research Interests' : '研究兴趣' },
   { depth: 2, slug: 'publications', text: en ? 'Selected Publications' : '论文' },
   { depth: 2, slug: 'open-source-projects', text: en ? 'Open-source Projects' : '开源项目' }
-]
+].filter(({slug}) => {
+  if (slug === 'publications') return Boolean(data.publications?.length)
+  if (slug === 'open-source-projects') return Boolean(data.projects?.length)
+  return true
+})
 export function renderInterests(items: any[] = []) {
   return `<div class="interest-grid not-prose">${items.map((i) => `<div class="interest-card"><div class="interest-icon">${iconHTML(i.icon || 'cpu')}</div><div class="interest-text"><p class="interest-title">${e(i.title)}</p>${i.description ? `<p class="interest-description">${e(i.description)}</p>` : ''}</div></div>`).join('')}</div>`
 }
 export function renderAcademic(data: any, en = false) {
-  const headings = academicHeadings(en),
-    h = (n: number) =>
-      `<h2 id="${headings[n].slug}">${headings[n].text}<a class="anchor" href="#${headings[n].slug}" aria-label="${en?'Link to ':'链接到'}${e(headings[n].text)}">#</a></h2>`,
-    empty = (s: string) => `<p class="content-empty">${s}</p>`
+  const headings = academicHeadings(en,data)
+  const heading = (slug: string) => {
+    const item = headings.find(h => h.slug === slug)
+    // Retain existing external fragment links without listing empty sections.
+    if (!item) return `<span id="${slug}" aria-hidden="true"></span>`
+    return `<h2 id="${slug}">${item.text}<a class="anchor" href="#${slug}" aria-label="${en?'Link to ':'链接到'}${e(item.text)}">#</a></h2>`
+  }
   return (
-    h(0) +
+    heading('about-me') +
     `<div class="article-body">${articleMarkdown(data.background || '', en)}</div>` +
     (safeDisplayUrl(data.cv)
       ? `<a class="academic-cv" href="${e(safeDisplayUrl(data.cv))}" target="_blank" rel="noopener noreferrer">${en ? 'Download CV' : '下载简历'} ↗</a>`
       : '') +
-    h(1) +
+    heading('research-interests') +
     ((data.interests || []).length
       ? renderInterests(data.interests)
-      : empty(en ? 'Research interests will be added here.' : '研究兴趣将在这里更新。')) +
-    h(2) +
-    ((data.publications || []).length
+      : `<p class="content-empty" data-pagefind-ignore>${en ? 'Research interests will be added here.' : '研究兴趣将在这里更新。'}</p>`) +
+    heading('publications') +
+    (data.publications?.length
       ? `<div class="not-prose">${renderPublications(data.publications, en)}</div>`
-      : empty(en ? 'No publications to display yet.' : '暂无公开展示的论文。')) +
-    h(3) +
-    ((data.projects || []).length
+      : '') +
+    heading('open-source-projects') +
+    (data.projects?.length
       ? `<div class="not-prose">${renderProjects(data.projects, en)}</div>`
-      : empty(en ? 'No projects to display yet.' : '暂无公开展示的项目。'))
+      : '')
   )
 }

@@ -24,6 +24,8 @@ class Field extends EventTarget {
   attributes = new Map()
   focused = false
   setAttribute(key, value) { this.attributes.set(key, value) }
+  getAttribute(key) { return this.attributes.get(key) ?? null }
+  after(element) { this.nextElementSibling = element }
   removeAttribute(key) { this.attributes.delete(key) }
   focus() { this.focused = true }
   reportValidity() { return true }
@@ -381,6 +383,7 @@ test('legacy short passwords can sign in; registration rejects 7 and accepts 8 c
   const registration = runtime()
   const signup = registration.mount('CommentAuth.astro')
   await tick()
+  signup.dispatchEvent(new Event('comment-auth-open'))
   signup.setMode('signup')
   signup.querySelector('[name=email]').value = 'person@example.com'
   signup.querySelector('[name=password]').value = 'abcdefg'
@@ -388,7 +391,15 @@ test('legacy short passwords can sign in; registration rejects 7 and accepts 8 c
   assert.equal(registration.calls.filter(([name]) => name === 'signup').length, 0)
   assert.equal(signup.querySelector('[name=password]').minLength, 8)
   assert.match(signup.querySelector('[data-message]').textContent, /8 个字符/)
+  assert.equal(signup.querySelector('[data-auth-form]').nextElementSibling, signup.querySelector('[data-message]'))
+  assert.equal(signup.querySelector('[name=password]').getAttribute('aria-invalid'), 'true')
   signup.querySelector('[name=password]').value = 'abcdefgh'
+  signup.querySelector('[name=password]').dispatchEvent(new Event('input'))
+  assert.equal(signup.querySelector('[name=password]').getAttribute('aria-invalid'), null)
+  assert.equal(signup.querySelector('[data-message]').textContent, '')
+  signup.setMode('recover')
+  signup.setMode('signup')
+  assert.equal(signup.querySelector('[name=email]').value, 'person@example.com')
   await signup.submit({ preventDefault() {} })
   assert.equal(registration.calls.find(([name]) => name === 'signup')[1].password, 'abcdefgh')
 })

@@ -17,7 +17,7 @@ const controlsCode=ts.transpileModule(await readFile('src/lib/editor-controls.ts
 const localModule={exports:{}}
 Function('module','exports','require',ts.transpileModule(await readFile('src/lib/content-local.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(localModule,localModule.exports,()=>git)
 const profile=await readFile('src/data/profile.json','utf8'),academic=await readFile('src/data/academic.json','utf8'),friends=await readFile('public/links.json','utf8')
-const markup='<content-editor><p data-message></p><p data-gate></p><div data-shell hidden><nav>'+[['profile','首页与关于'],['blog','博客'],['academic','学术与项目'],['friend','友链'],['media','图片']].map(([k,n])=>'<button data-kind="'+k+'">'+n+'</button>').join('')+'</nav><div data-category-tools hidden><button data-back-blog>博客目录</button><span data-category-name></span><button data-create>新建文章</button><button data-create-collection>新建合集</button></div><button data-refresh>刷新</button><button data-review>发布</button><button data-recover>恢复本地副本</button><button data-export>导出</button><button data-import-trigger>从文件恢复</button><input data-import type=file><div class="cms-utilities"><details><summary>备份与恢复</summary></details><div data-search-box><button data-search-toggle>查找内容</button><input data-search><button data-search-clear>清空查找</button></div></div><div class="cms-workspace"><aside class="cms-sidebar"><div data-list></div></aside><div data-editor></div></div><div data-submission></div><p data-save></p></div><dialog><form method=dialog><button>关闭</button></form><div data-dialog></div></dialog></content-editor>'
+const markup='<content-editor><p data-message></p><p data-gate></p><div data-shell hidden><nav>'+[['profile','首页与关于'],['blog','博客'],['academic','学术与项目'],['friend','友链'],['media','图片']].map(([k,n])=>'<button data-kind="'+k+'">'+n+'</button>').join('')+'</nav><div data-category-tools hidden><button data-back-blog>博客目录</button><span data-category-name></span><button data-create>新建文章</button><button data-create-collection>新建合集</button></div><button data-refresh>刷新</button><button data-recover>恢复本地副本</button><button data-export>导出</button><button data-import-trigger>从文件恢复</button><input data-import type=file><div class="cms-utilities"><details><summary>备份与恢复</summary></details><div data-search-box><button data-search-toggle>查找内容</button><input data-search><button data-search-clear>清空查找</button></div></div><div class="cms-workspace"><aside class="cms-sidebar"><div data-list></div></aside><div data-editor></div></div><footer class="cms-publish-bar"><span data-save></span><button data-review>发布</button><div data-submission></div></footer></div><dialog><form method=dialog><button>关闭</button></form><div data-dialog></div></dialog></content-editor>'
 
 const tick=async()=>{for(let i=0;i<15;i++)await Promise.resolve();await new Promise(setImmediate)}
 async function setup(t,{role='owner',published=null,saved=new Map(),locks,initialStatus='live',saveHook=async()=>{}}={}){
@@ -248,6 +248,35 @@ async function createPreviewDocument(ui,name,kind='post'){
  ui.root.querySelector('dialog input').value=name;await ui.click('建立本地副本')
  return ui.root.querySelector('[data-editor] iframe')
 }
+test('default collection titles remain strings even for YAML scalars',async t=>{
+ const ui=await setup(t)
+ for(const name of ['2026','001','true','null','lab-notes']){
+   await createPreviewDocument(ui,name,'collection')
+   const file=ui.root.space.files.find(f=>f.path.endsWith('/'+name+'/index.md'))
+   assert.equal(ui.root.querySelector('[name="title"]').value,name)
+   assert.equal(git.readArticle(file.content).data.title,name)
+   assert.equal(publishApi.publicationIssue(file,false),undefined)
+ }
+ assert.ok(!ui.calls.some(c=>c.action==='publish'))
+})
+
+test('an empty title keeps the file identifiable in the editor and review without changing the draft',async t=>{
+ for(const kind of ['collection','post']){
+   const ui=await setup(t)
+   await createPreviewDocument(ui,'lab-notes',kind)
+   ui.fill('title','');await tick()
+   assert.equal(ui.root.querySelector('.cms-editor-head h2').textContent,'tech/lab-notes · ZH')
+   await ui.root.review()
+   assert.match(ui.root.querySelector('.cms-review-row').textContent,/新增 · tech\/lab-notes · ZH/)
+   await ui.click('提交所选修改')
+   assert.match(ui.root.querySelector('.cms-review-issue').textContent,/tech\/lab-notes · ZH · 请填写标题/)
+   await ui.click('返回修改')
+   assert.equal(ui.w.document.activeElement.name,'title')
+   assert.equal(ui.w.document.activeElement.value,'')
+   assert.ok(!ui.calls.some(c=>c.action==='publish'))
+ }
+})
+
 test('discarded or deleted posts cannot reappear as pending deletions on refresh',async t=>{
  for(const discard of [true,false]){
    const ui=await setup(t)
@@ -518,6 +547,21 @@ test('staged deletion and missing image blobs stop preview requests instead of r
  await assert.rejects(ui.root.imageUrl('/media/deleted.webp'));await assert.rejects(ui.root.imageUrl('/media/deleted.webp'))
  assert.equal(ui.calls.slice(before).filter(c=>c.action==='read').length,1)
 })
+test('a failed deployment check replaces the old phase and recovers without re-submitting',async t=>{
+ const ui=await setup(t)
+ ui.root.space.submission=oldJob('submitted').submission
+ const submission=ui.root.querySelector('[data-submission]')
+ const status=()=>submission.textContent+ui.root.querySelector('[data-message]').textContent
+ ui.override(input=>input.action==='status'?{ok:true,json:async()=>({state:'committed',deploy:{status:'in_progress'}})}:null)
+ await ui.root.checkStatus();assert.match(status(),/正在构建/)
+ ui.override(()=>{throw Error('unreachable')})
+ await ui.root.checkStatus();assert.match(status(),/暂时无法确认上线/);assert.doesNotMatch(status(),/正在构建/)
+ assert.equal(ui.saved.get(ui.root.space.id).submission.phase,'unknown')
+ ui.override(input=>input.action==='status'?{ok:true,json:async()=>({state:'committed',deploy:{status:'completed',conclusion:'success'}})}:null)
+ await ui.root.checkStatus();assert.match(status(),/待确认上线/);assert.doesNotMatch(status(),/暂时无法确认|正在构建/)
+ assert.ok(!ui.calls.some(c=>c.action==='publish'))
+})
+
 test('deployment checks resume when returning online and do not erase newer edits',async t=>{
  const ui=await setup(t,{initialStatus:'committed'});ui.fill('zh.intro','First');await tick();ui.root.space.submission=oldJob('submitted').submission
  await ui.root.checkStatus();ui.fill('zh.intro','After commit');await tick()
@@ -702,6 +746,47 @@ test('folder loading is scoped, alternative extensions do not duplicate and Engl
  ui.fill('title','English title');await tick()
  assert.equal(ui.root.space.files[0].path,tech.replace('index.mdx','index-en.mdx'))
 })
+test('field errors reveal nested rows and the right friend after sorting, without starting a submission',async t=>{
+ const data=JSON.parse(academic)
+ data.en.projects=[{title:'Fixture',description:'',links:[{type:'code',href:'http://invalid.example'}]}]
+ const cases=[
+  [git.ACADEMIC,data,'en.projects.0.links.0.href','https://example.org/'],
+  [git.LINKS,{friends:[{link_list:[{name:'Z',link:'https://z.example'},{name:'A',link:'bad'}]}]},'friend.0.0.link','https://a.example/'],
+  [git.PROFILE,{...JSON.parse(profile),email:'bad'},'email','valid@example.org']
+ ]
+ for(const [path,value,key,correction] of cases){
+   const ui=await setup(t)
+   await ui.root.edit(path,JSON.stringify(value))
+   await ui.root.review();await ui.click('提交所选修改')
+   await ui.click('返回修改')
+   const field=ui.w.document.activeElement
+   assert.equal(field.name,key)
+   assert.equal(field.closest('details:not([open])'),null)
+   assert.ok(ui.w.document.getElementById(field.getAttribute('aria-describedby'))?.textContent)
+   assert.equal(field.getAttribute('aria-invalid'),'true')
+   ui.fill(key,correction);await tick()
+   assert.equal(ui.root.querySelector('.cms-field-error'),null)
+   assert.equal(field.hasAttribute('aria-describedby'),false)
+   assert.equal(publishApi.publicationIssue(ui.root.space.files.find(f=>f.path===path),true),undefined)
+   assert.ok(!ui.calls.some(c=>c.action==='publish'))
+ }
+})
+
+test('save errors remain visible in the action bar until the latest edit is safely stored',async t=>{
+ let fail=true
+ const ui=await setup(t,{saveHook:async()=>{if(fail)throw Error('Quota exceeded')}})
+ ui.fill('zh.intro','Local draft');await tick()
+ const bar=ui.root.querySelector('.cms-publish-bar')
+ assert.match(bar.querySelector('[data-message]').textContent,/存储已满/)
+ assert.match(bar.querySelector('[data-save]').textContent,/暂存失败/)
+ fail=false
+ ui.fill('zh.intro','New text after retry');await tick()
+ assert.equal(ui.root.querySelector('[data-message]').textContent,'')
+ assert.match(bar.querySelector('[data-save]').textContent,/本地已暂存/)
+ assert.ok(ui.saved.get(ui.root.space.id).files.some(f=>f.content.includes('New text after retry')))
+ assert.ok(!ui.calls.some(c=>c.action==='publish'))
+})
+
 test('only selected content is validated and a field error returns to the article',async t=>{
  const ui=await setup(t)
  await createPreviewDocument(ui,'limits');ui.fill('title','A'.repeat(61))
@@ -710,6 +795,10 @@ test('only selected content is validated and a field error returns to the articl
  assert.ok(!ui.calls.some(c=>c.action==='publish'))
  await ui.click('返回修改')
  assert.equal(ui.w.document.activeElement.name,'title')
+ assert.match(ui.root.querySelector('.cms-field-error').textContent,/超过 60/)
+ ui.fill('title','B'.repeat(62))
+ assert.equal(ui.w.document.activeElement.getAttribute('aria-invalid'),'true')
+ assert.equal(ui.root.querySelector('.cms-field-error'),null)
  await ui.open('首页与关于');ui.fill('zh.intro','x');await tick()
  await ui.root.review();ui.root.querySelector('.cms-review-row input').click();await ui.click('提交所选修改')
  assert.equal(ui.calls.find(c=>c.action==='publish').changes[0].path,git.PROFILE)

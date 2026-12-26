@@ -50,7 +50,14 @@ export class ContentEditor extends HTMLElement{
   private dialogPreviewDispose?:()=>void
   private t(zh:string,en:string){return this.en?en:zh}
   private q<T extends HTMLElement=HTMLElement>(s:string){return this.querySelector<T>(s)!}
-  private notice(text:string,error=false){const p=this.q('[data-message]');p.textContent=text;p.dataset.error=String(error)}
+  private notice(text:string,error=false){
+    const message=this.q('[data-message]')
+    if(error)this.q('.cms-publish-bar').append(message)
+    else if(message.closest('.cms-publish-bar'))this.q('.cms-workspace').before(message)
+    message.textContent=text
+    message.dataset.error=String(error)
+    delete message.dataset.saveError
+  }
   private btn(text:string,action:()=>unknown,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=async()=>{b.disabled=true;b.setAttribute('aria-busy','true');try{await action()}catch(e:any){this.notice(e.message||String(e),true)}finally{b.disabled=false;b.removeAttribute('aria-busy')}};return b}
   connectedCallback(){
     if(this.abort)return
@@ -97,7 +104,10 @@ export class ContentEditor extends HTMLElement{
     window.addEventListener(COMMENT_AUTH_EVENT,()=>void this.authorize(),{signal})
     window.addEventListener('beforeunload',event=>{if(this.space?.files.length||this.space?.submission?.state==='sending'){event.preventDefault();event.returnValue=''}},{signal})
     window.addEventListener('offline',()=>this.notice(this.t('已离线，修改仍在本机暂存。联网后可以发布。','Offline. Changes remain local; publish after reconnecting.')),{signal})
-    window.addEventListener('online',()=>{this.notice(this.t('网络已恢复。请检查本地修改后发布。','Back online. Review local changes before publishing.'));void this.checkStatus()},{signal})
+    window.addEventListener('online',()=>{
+      if(this.q('[data-message]').dataset.error!=='true')this.notice(this.space?.submission?.commitSha?'':this.t('网络已恢复。请检查本地修改后发布。','Back online. Review local changes before publishing.'))
+      void this.checkStatus()
+    },{signal})
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void this.checkStatus()},{signal})
     window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&this.owner){e.preventDefault();void this.persist()}},{signal})
     void this.authorize()
@@ -108,6 +118,7 @@ export class ContentEditor extends HTMLElement{
     this.releaseWorkspace?.();this.releaseWorkspace=undefined
     this.releaseMediaUse?.();this.releaseMediaUse=undefined
     this.sectionGeneration++;this.epoch++;this.owner='';this.store?.close();this.store=undefined;this.space=undefined
+    delete this.q('[data-save]').dataset.error
     this.dialogCancel?.();this.q<HTMLDialogElement>('dialog').close();this.q('[data-dialog]').replaceChildren()
     this.q('[data-shell]').hidden=true;this.q('[data-gate]').hidden=false;this.q('[data-list]').replaceChildren();this.q('[data-editor]').replaceChildren();this.q('[data-submission]').replaceChildren()
     this.published=undefined;this.referenceCache.clear();this.remote.clear();this.articles.clear();this.translation=undefined;this.entries=[];this.current='';this.busy=false;this.notice('')
@@ -256,16 +267,18 @@ export class ContentEditor extends HTMLElement{
   private async persist(){
     if(!this.space)return
     const epoch=this.epoch,store=this.store
-    if(!store){this.q('[data-save]').textContent=this.t('未能暂存，请导出副本','Not saved locally — export a copy');return false}
     const status=this.q('[data-save]')
+    if(!store){status.dataset.error='true';status.textContent=this.t('未能暂存，请导出副本','Not saved locally — export a copy');return false}
     const pending=this.writer.save(store,this.space)
     this.saving=pending
     const delay=window.setTimeout(()=>{
-      if(epoch===this.epoch&&pending===this.saving)status.textContent=this.t('正在本地暂存…','Saving locally…')
+      if(epoch===this.epoch&&pending===this.saving&&!status.dataset.error)status.textContent=this.t('正在本地暂存…','Saving locally…')
     },350)
     try{
       await pending
       if(epoch===this.epoch&&this.saving===pending){
+        delete status.dataset.error
+        if(this.q('[data-message]').dataset.saveError)this.notice('')
         const message=this.t('本地已暂存 · 尚未提交','Saved locally · not submitted')
         if(status.textContent!==message)status.textContent=message
         this.updateStatus()
@@ -273,8 +286,10 @@ export class ContentEditor extends HTMLElement{
       return epoch===this.epoch
     }catch{
       if(epoch===this.epoch&&this.saving===pending){
-        status.textContent=this.t('本地暂存失败','Local save failed')
+        status.dataset.error='true'
+        status.textContent=this.t('本地暂存失败，请导出副本','Local save failed. Export a copy.')
         this.notice(this.t('浏览器存储已满或不可用，请导出修改，不要关闭页面。','Storage unavailable or full. Export your edits before closing.'),true)
+        this.q('[data-message]').dataset.saveError='true'
       }
       return false
     }finally{clearTimeout(delay)}
@@ -283,18 +298,29 @@ export class ContentEditor extends HTMLElement{
     const count=this.space?.files.length||0
     this.q('[data-review]').textContent=this.t('检查并发布','Review & publish')+(count?' ('+count+')':'')
     this.q<HTMLButtonElement>('[data-review]').disabled=!count||this.busy
-    if(!count)this.q('[data-save]').textContent=this.space?.submission?'':this.t('与 GitHub 一致','Matches GitHub')
+    const status=this.q('[data-save]')
+    if(!count&&!status.dataset.error)status.textContent=this.space?.submission?'':this.t('与 GitHub 一致','Matches GitHub')
   }
   private label(path:string){
     const file=this.file(path),summary=this.published?.documents[path]
-    if(!file&&summary)return summary.title+' · '+(path.includes('index-en')?'EN':'ZH')
+    if(!file&&summary)return this.documentLabel(path,summary.title)
     return this.fileLabel(path,file?.content)
+  }
+  private documentLabel(path:string,title:unknown){
+    const name=typeof title==='string'&&title.trim()?title:articleId(path)
+    return name+' · '+(/\/index-en\.mdx?$/.test(path)?'EN':'ZH')
   }
   private fileLabel(path:string,content?:string|null){
     if(path===LINKS)return this.t('友链','Friends')
     if(path===PROFILE)return this.t('首页与关于','Home & About')
     if(path===ACADEMIC)return this.t('学术与项目','Academic & projects')
-    if(pathKind(path)!=='media'&&content)try{return this.articles.read(path,content).data.title+' · '+(path.includes('index-en')?'EN':'ZH')}catch{}
+    const kind=pathKind(path)
+    if(kind==='post'||kind==='collection'){
+      let title:unknown
+      try{if(content)title=this.articles.read(path,content).data.title}
+      catch{ /* Unfinished front matter can still be identified by its path. */ }
+      return this.documentLabel(path,title)
+    }
     return path.split('/').pop()!
   }
   private categoryLabel(category:string){return categoryNames(this.en)[category]||category}
@@ -452,10 +478,10 @@ export class ContentEditor extends HTMLElement{
     const data=JSON.parse(source),changed=()=>{this.edit(path,JSON.stringify(data,null,2)+'\n')}
     if(path===PROFILE)this.migrateProfileCopy(data)
     if(path===LINKS){
-      for(const group of data.friends){
+      for(const [groupIndex,group] of data.friends.entries()){
         const rows=el('div','','cms-form');target.append(rows)
         const render=()=>{rows.replaceChildren();group.link_list=sortFriends(group.link_list);group.link_list.forEach((f:any,i:number)=>{
-          const section=el('details'),summary=el('summary',f.name||this.t('新友链','New friend'));section.append(summary,this.form(friendFields,f,()=>{changed();summary.textContent=f.name||this.t('新友链','New friend')},'friend.'+i+'.'))
+          const section=el('details'),summary=el('summary',f.name||this.t('新友链','New friend'));section.append(summary,this.form(friendFields,f,()=>{changed();summary.textContent=f.name||this.t('新友链','New friend')},'friend.'+groupIndex+'.'+i+'.'))
           const footer=el('div','','cms-row-footer');footer.append(this.btn(this.t('删除这条友链','Delete this friend'),async()=>{if(await this.confirm(this.t('删除友链？','Delete friend?'),[f.name,f.link,path])){group.link_list.splice(i,1);changed();render()}},'cms-danger'));section.append(footer);rows.append(section)
         })};render()
         const add=el('div','','cms-row-footer');target.append(add);add.append(this.btn(this.t('添加友链','Add friend'),()=>{const friend={name:'',intro:'',link:'https://',avatar:'',feed:''};group.link_list.push(friend);changed();render();(rows.children[group.link_list.indexOf(friend)] as HTMLDetailsElement).open=true}))
@@ -599,7 +625,8 @@ export class ContentEditor extends HTMLElement{
       const path='src/content/'+(kind==='post'?'blogs':'collection')+'/'+category+'/'+name+'/index.md'
       const sameFolder=(f:{path:string})=>f.path.replace(/\.mdx$/,'.md')===path
       if(this.entries.some(sameFolder)||this.space?.files.some(sameFolder)){error.textContent=this.t('此目录中已有同名内容。','This folder name already exists.');return}
-      this.edit(path,kind==='collection'?'---\ntitle: '+name+'\ncategory: '+category+'\nbloglist: []\n---\n':newArticle('zh',category))
+      // Keep years, leading zeros and literals such as "true" as YAML strings.
+      this.edit(path,kind==='collection'?'---\ntitle: '+JSON.stringify(name)+'\ncategory: '+category+'\nbloglist: []\n---\n':newArticle('zh',category))
       this.q<HTMLDialogElement>('dialog').close();await this.open(path)
     },'cms-primary'))
     body.append(label,help,error,actions);slug.focus()
@@ -675,7 +702,13 @@ export class ContentEditor extends HTMLElement{
       if(pathKind(f.path)!=='post'||!f.content)return false
       try{return readArticle(f.content).data.draft===true}catch{return true}
     }
-    const send=this.btn(this.t('提交所选修改','Submit selected changes'),()=>publish(),'cms-primary')
+    const send=this.btn(this.t('提交所选修改','Submit selected changes'),async()=>{
+      try{await publish()}catch(error){
+        if(!body.closest('dialog[open]'))throw error
+        issue.textContent=(error as Error).message
+        issue.scrollIntoView?.({block:'nearest'})
+      }
+    },'cms-primary')
     const syncImages=()=>{
       for(const image of files.filter(f=>f.encoding==='base64')){
         const related=owners(image),input=inputs.get(image.path)!
@@ -737,9 +770,9 @@ export class ContentEditor extends HTMLElement{
         issue.replaceChildren(el('span',this.label(file.path)+' · '+problem.message),this.btn(this.t('返回修改','Edit file'),async()=>{
           this.q<HTMLDialogElement>('dialog').close()
           await this.open(file.path)
-          const field=problem.key&&this.querySelector<HTMLElement>('[name="'+problem.key+'"]')
-          if(field){const details=field.closest('details');if(details)details.open=true;field.focus()}
+          if(this.current===file.path)this.showFieldError(problem.key,problem.message)
         }))
+        issue.scrollIntoView?.({block:'nearest'})
         return
       }
       for(const file of changes)if(file.content===null&&file.autoRemovedBy&&!selected.has(file.autoRemovedBy))throw new Error(this.t('旧头像删除必须与个人资料一起提交。','Submit the profile together with its old avatar removal.'))
@@ -758,6 +791,26 @@ export class ContentEditor extends HTMLElement{
       this.q<HTMLDialogElement>('dialog').close();await this.submit()
     }
     const footer=el('div','','cms-dialog-actions');footer.append(issue,send);body.append(footer)
+  }
+  private showFieldError(key:string,message:string){
+    const editor=this.q('[data-editor]')
+    const field=key&&editor.querySelector<HTMLElement>('[name="'+key+'"]')
+    if(!field){this.notice(message,true);return}
+    for(let parent=field.parentElement;parent&&parent!==editor;parent=parent.parentElement){
+      if(parent.tagName==='DETAILS')(parent as HTMLDetailsElement).open=true
+    }
+    const note=el('small',message,'cms-field-error')
+    note.id='cms-field-error'
+    field.after(note)
+    field.setAttribute('aria-invalid','true')
+    field.setAttribute('aria-describedby',note.id)
+    field.addEventListener('input',()=>{
+      note.remove()
+      field.removeAttribute('aria-describedby')
+      field.removeAttribute('aria-invalid')
+    },{capture:true,once:true})
+    field.focus({preventScroll:true})
+    field.scrollIntoView?.({block:'center',behavior:'instant'})
   }
   private diff(before:string,after:string){
     const box=el('div','','cms-diff'),parts=comparison(before,after)
@@ -813,7 +866,8 @@ export class ContentEditor extends HTMLElement{
       const remove=this.querySelector<HTMLButtonElement>('[data-delete-file]')
       if(remove)remove.hidden=!this.entries.some(e=>e.path===remove.dataset.deleteFile)
       sub.changes=[];sub.revisions={}
-      if(await this.persist())this.notice(this.t('已提交 GitHub，等待确认上线。你可以继续编辑，新修改会单独保留。','Committed to GitHub; awaiting deployment confirmation. You may keep editing; newer changes remain local.'));this.renderList();this.renderSubmission();void this.checkStatus()
+      if(await this.persist())this.notice('')
+      this.renderList();this.renderSubmission();void this.checkStatus()
     }catch(e:any){
       sub.state='failed';sub.uncertain=!e.status||e.status>=500;await this.persist();this.notice(e.message||this.t('提交结果未确定，请安全重试。','Submission result unknown. Retry safely.'),true);this.renderSubmission()
       if(e.status===409&&Array.isArray(e.detail)&&e.detail[0]?.path)this.showConflicts(e.detail)
@@ -857,7 +911,13 @@ export class ContentEditor extends HTMLElement{
       sub.phase=!r.deploy?'unknown':r.deploy.status!=='completed'?'building':r.deploy.conclusion==='success'?'confirming':'unknown'
       const saved=await this.persist();this.renderSubmission()
       if(saved&&r.state==='live'){this.notice(this.t('已确认正式网站上线。之后的新修改仍保留在本地。','Confirmed live on the website. Newer edits remain local.'));await this.cleanCompletedCopies()}
-    }catch(e){if(this.space?.submission===sub)this.notice(this.t('暂时无法确认上线，保留当前任务；联网或返回此页后继续检查。','Deployment could not be confirmed. Task kept; checks resume online or on return.'),true)}
+    }catch{
+      if(this.space?.submission===sub&&sub.state==='committed'&&sub.phase!=='unknown'){
+        sub.phase='unknown'
+        this.renderSubmission()
+        await this.persist()
+      }
+    }
     finally{if(this.statusChecking===sub)this.statusChecking=undefined;if(this.space?.submission===sub&&sub.state==='committed')this.statusTimer=window.setTimeout(()=>{if(!document.hidden)void this.checkStatus()},30000)}
   }
   // Save both copies before switching. A failed write or a newer edit leaves the

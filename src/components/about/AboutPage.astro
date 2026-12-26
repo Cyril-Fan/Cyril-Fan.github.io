@@ -19,18 +19,21 @@ const headings = [
 ---
 <PageLayout title={en?'About':'关于'} {headings}>
   <h2 id='about-me'>{headings[0].text}<a class='anchor' href='#about-me' aria-label={(en?'Link to ':'链接到')+headings[0].text}>#</a></h2>
-  <AboutPhoto />
   <Markdown source={p.about} />
+  <AboutPhoto />
   <h2 id='interests'>{headings[1].text}<a class='anchor' href='#interests' aria-label={(en?'Link to ':'链接到')+headings[1].text}>#</a></h2>
   <ul>{profileInterests(p,academic[en?'en':'zh']).map(item=><li>{item}</li>)}</ul>
   <Button title={en?'Visit my academic page':'查看学术主页'} class='w-fit' href={en?'/en/academic':'/academic'} style='ahead' />
   <h2 id='tools'>{en?'Tools':'工具'}<a class='anchor' href='#tools' aria-label={(en?'Link to ':'链接到')+headings[2].text}>#</a></h2>
   <ToolSection title={en?'Productivity':'生产力'} tools={tools.map(tool=>({...tool,description:tool.description[en?'en':'zh']}))} />
   <h2 id='contact'>{en?'Contact':'联系我'}<a class='anchor' href='#contact' aria-label={(en?'Link to ':'链接到')+headings[3].text}>#</a></h2>
-  <p>{p.contactIntro}</p>
+  <p class="text-pretty">{p.contactIntro}</p>
   <div class='not-prose flex flex-wrap gap-3'>
     {profile.email && <Button title={profile.email} href={`mailto:${profile.email}`}><Icon name='email' class='size-4' slot='before' /></Button>}
     {profile.github && <Button title={`GitHub · ${profile.github}`} href={`https://github.com/${profile.github}`} target='_blank' rel='noopener noreferrer'><Icon name='github' class='size-4' slot='before' /></Button>}
   </div>
   <Comment slot='bottom' thread='/about' class='mt-6' />
 </PageLayout>
+<style>
+  #about-me + :global(.content-markdown > p) { text-wrap:pretty; }
+</style>

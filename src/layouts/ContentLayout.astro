@@ -57,12 +57,13 @@ const { meta, highlightColor, progressEnd, ...props } = Astro.props
 
 <style>
   .content-side-column { display:none; }
-  @media(max-width:767px){ :global(#comments) { scroll-margin-top:9rem; } }
+  .content-layout :global(#content :is(h1,h2,h3,h4,h5,h6)[id]),
+  .content-layout :global(#comments) { scroll-margin-top:6rem; }
 
   @media (min-width:768px) {
     .content-layout { display:grid; grid-template-columns:minmax(0, 1fr) 15rem; column-gap:2.5rem; }
     .content-side-column { display:flex; min-width:0; flex-direction:column; }
-    .sidebar-track { flex:1; min-height:0; }
+    .sidebar-track { flex:1 0 auto; }
     .content-sidebar {
       position:sticky;
       top:6rem;
@@ -70,10 +71,6 @@ const { meta, highlightColor, progressEnd, ...props } = Astro.props
       max-height:calc(100dvh - 8rem);
       overflow-y:auto;
       scrollbar-width:thin;
-    }
-    .content-sidebar:has(toc-heading) {
-      height:calc(100vh - 8rem);
-      height:calc(100dvh - 8rem);
     }
     .content-bottom-sidebar { flex-shrink:0; }
   }

@@ -77,7 +77,10 @@ export default function AstroAxiIntegration(opts: UserInputConfig): AstroIntegra
         if (!opts.integ.pagefind) return
         const targetDir = fileURLToPath(dir)
         try {
-          const created = await pagefind.createIndex()
+          // Exclude only presentation controls. Keep literal text such as C# in prose.
+          const created = await pagefind.createIndex({
+            excludeSelectors: ['a.anchor', 'toc-heading', 'mobile-toc', '#to-top-btn']
+          })
           if (!created.index || created.errors.length) {
             throw new Error(`Pagefind: ${created.errors.join('; ')}`)
           }

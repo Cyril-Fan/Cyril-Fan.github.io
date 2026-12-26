@@ -11,6 +11,7 @@ import '@/assets/styles/app.css'
 interface Props {
   meta: SiteMeta
   highlightColor?: string
+  excludeFromSearch?: boolean
 }
 
 const currentLocale = Astro.currentLocale || 'zh'
@@ -20,9 +21,10 @@ const {
 } = Astro.props
 
 const langAttr = currentLocale === 'en' ? 'en' : 'zh'
+const skipSearch = Astro.props.excludeFromSearch || /^\/(?:en\/)?admin(?:\/|$)/.test(Astro.url.pathname)
 ---
 
-<html lang={langAttr} data-pagefind-ignore={/^\/(?:en\/)?admin(?:\/|$)/.test(Astro.url.pathname) ? 'all' : undefined}>
+<html lang={langAttr} data-pagefind-ignore={skipSearch ? 'all' : undefined}>
   <head>
     <BaseHead {articleDate} {articleModifiedDate} {description} {ogImage} {title} />
     <ThemeProvider />
@@ -40,7 +42,7 @@ const langAttr = currentLocale === 'en' ? 'en' : 'zh'
     }
     <div class='w-full max-w-[70rem] px-4 sm:px-7 lg:px-10'>
       <Header />
-      <div class='contents' data-pagefind-body={/^\/(?:en\/)?admin(?:\/|$)/.test(Astro.url.pathname) ? undefined : true}><slot /></div>
+      <div class='contents' data-pagefind-body={skipSearch ? undefined : true}><slot /></div>
       <Footer />
     </div>
 

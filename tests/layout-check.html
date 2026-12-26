@@ -7,7 +7,7 @@ body{margin:10px;font:14px system-ui}iframe{border:0;transform-origin:top left}h
 <script type="module">
 const params=new URLSearchParams(location.search)
 const widths=params.get('width')?[Number(params.get('width'))]:[320,375,390,430,1280,1440,1920]
-const pages=params.has('page')?[params.get('page')]:['','blog/all/','blog/migration-check/','academic/','about/','links/','tags/','archives/','collection/','admin/']
+const pages=params.has('page')?[params.get('page')]:['','blog/all/','blog/migration-check/','academic/','about/','links/','tags/','archives/','collection/','search/','admin/']
 const results=document.querySelector('output'),errors=document.querySelector('pre'),stage=document.querySelector('main')
 let n=0,fail=0
 async function check(path,en,dark,width,keep=false){
@@ -32,6 +32,31 @@ async function check(path,en,dark,width,keep=false){
   if(!doc.querySelector('header-component .header-brand')||!doc.querySelector('main'))findings.push('structure')
   if(root.lang.startsWith('en')!==en)findings.push('lang')
   if(root.scrollWidth>root.clientWidth+1)findings.push('overflow '+root.scrollWidth)
+  if(path==='academic/'||path==='links/'||path==='about/'){
+    for(const toc of doc.querySelectorAll('toc-heading')){
+      const anchors=toc.querySelectorAll('.toc-link')
+      if(!anchors.length||[...anchors].some(a=>!doc.getElementById(decodeURIComponent(a.hash.slice(1)))))findings.push('orphan TOC entry')
+      if(toc.querySelectorAll('[aria-current]').length!==1||toc.querySelectorAll('.highlight').length!==1)findings.push('active heading')
+    }
+    const sidebar=doc.querySelector('aside .content-sidebar')
+    const toc=sidebar?.querySelector('toc-heading')
+    if(width>=768&&toc&&sidebar.clientHeight>toc.offsetHeight+1)findings.push('short TOC stretched under navigation')
+  }
+  if(path==='blog/all/'){
+    const categories=doc.querySelectorAll('#blog-categories [aria-current="page"]')
+    if(categories.length!==1||!categories[0].hasAttribute('data-all-posts'))findings.push('current blog category')
+    if(width<768&&[...doc.querySelectorAll('.category-nav-arrows a')].some(a=>a.offsetWidth<44||a.offsetHeight<44))findings.push('category tap area')
+  }
+  if(path==='links/'){
+    const panel=doc.querySelector('link-exchange')
+    if(panel.querySelector('details')?.open!==false||panel.querySelectorAll('[data-copy]').length!==7)findings.push('exchange actions')
+    const [copy,template,request]=[...panel.querySelectorAll('.exchange-actions>*')].map(el=>el.getBoundingClientRect())
+    if(copy.y!==template.y||request.right>panel.getBoundingClientRect().right||copy.height>50) findings.push('copy button alignment')
+  }
+  if(path===''&&width<640){
+    const stats=doc.querySelector('.stat-grid')
+    if(!stats||getComputedStyle(stats).gridTemplateColumns.split(' ').length!==2||stats.offsetHeight>260)findings.push('mobile stats')
+  }
   if(path==='blog/migration-check/'&&(!doc.querySelector('.katex')||!doc.querySelector('.shiki')||!doc.querySelector('table')))findings.push('article')
   if(path===''||path==='about/'){
     const img=doc.querySelector(path?'figure.about-photo img':'img.profile-avatar')

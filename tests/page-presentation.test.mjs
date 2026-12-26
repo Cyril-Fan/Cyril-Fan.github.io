@@ -29,7 +29,15 @@ test('academic years descend, same-year order is preserved, cards expose complet
  const pub={title:'Private fixture',venue:'Test venue',year:'2026',type:'conference',status:'accepted',authors:[{name:'Example',isMe:true,isEqual:true,role:'corresponding'}],abstract:'Fixture only',image:'/media/fixture.webp',imageAlt:'Diagram',links:[{type:'pdf',label:'Read paper',href:'https://example.com/paper'}]}
  const groups=p.groupAcademicYears([{...pub,year:'2024'},{...pub,title:'first'},{...pub,title:'second'}]);assert.deepEqual(groups.map(g=>g[0]),['2026','2024']);assert.deepEqual(groups[0][1].map(x=>x.title),['first','second'])
  const html=p.renderPublication(pub,true);for(const text of ['Diagram','Read paper','Equal contribution','Corresponding author','Test venue','accepted'])assert.ok(html.includes(text))
- const empty=p.renderAcademic({background:'Hello',interests:[],publications:[],projects:[]},true);assert.match(empty,/No publications/);assert.match(empty,/No projects/)
+ for(const en of [false,true])for(const publications of [[],[pub]])for(const projects of [[],[{title:'Example project'}]]){
+   const data={background:'Hello',interests:[],publications,projects}
+   const rendered=p.renderAcademic(data,en)
+   const ids=['about-me','research-interests',...(publications.length?['publications']:[]),...(projects.length?['open-source-projects']:[])]
+   assert.deepEqual(p.academicHeadings(en,data).map(h=>h.slug),ids)
+   assert.deepEqual([...rendered.matchAll(/<h2 id="([^"]+)"/g)].map(m=>m[1]),ids)
+   assert.match(rendered,/id="publications"/);assert.match(rendered,/id="open-source-projects"/)
+   assert.doesNotMatch(rendered,/No publications|No projects|暂无公开展示/)
+ }
 })
 
 test('TOC tolerates orphan and skipped heading levels without losing order',()=>{

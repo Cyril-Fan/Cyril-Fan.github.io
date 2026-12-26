@@ -17,10 +17,10 @@ const categories = categoryOrder
   .map(cat => ({ slug: cat, name: categoryMap[cat] }))
 
 
-function getAriaCurrent(link: string): 'page' | 'location' | undefined {
+function getAriaCurrent(link: string, isBlogParent = false): 'page' | 'location' | undefined {
   const target = getLocalizedUrl(Astro.currentLocale, link)
   if (currentPath === target) return 'page'
-  const section = link === '/blog/all' ? getLocalizedUrl(Astro.currentLocale, '/blog') : target
+  const section = isBlogParent ? getLocalizedUrl(Astro.currentLocale, '/blog') : target
   return currentPath.startsWith(`${section}/`) ? 'location' : undefined
 }
 ---
@@ -53,7 +53,7 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
                   <a
                     href={getLocalizedUrl(Astro.currentLocale, item.link)}
                     class='blog-menu-link hidden items-center gap-1.5 px-3 py-2 font-medium hover:text-primary md:flex'
-                    aria-current={getAriaCurrent(item.link)}
+                    aria-current={getAriaCurrent(item.link, true)}
                   >
                     <span>{menuTitles[item.link] || item.title}</span>
                     <Icon name='chevron-down' class='chevron-icon' />
@@ -453,7 +453,10 @@ function getAriaCurrent(link: string): 'page' | 'location' | undefined {
       align-items: center;
       text-align: center;
     }
-    .dropdown-menu .category-link { padding: .55rem 0; white-space: nowrap; }
+    .dropdown-menu .category-link { position:relative; padding:.75rem 0; white-space:nowrap; }
+    /* Grow the hit area without shifting the evenly spaced labels. */
+    .dropdown-menu .category-link:lang(zh)::after { content:''; position:absolute; inset:0 -.5rem; }
+    .header-search { min-width:44px; height:44px; }
   }
 
   @media (max-width: 340px) {
