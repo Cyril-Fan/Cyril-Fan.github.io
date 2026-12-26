@@ -186,6 +186,34 @@ test('reading position accounts for header space and short pages only highlight 
   assert.equal(toc.querySelector('.highlight').textContent, 'third')
 })
 
+test('short scroll ranges track all visible sections in both directions without moving the anchors', t => {
+  const { window, toc, link, geometry, flushFrame, scrolled } = setup(t, { includeComments: true })
+  Object.assign(geometry, { first: 174, second: 306, third: 498, comments: 643, pageBottom: 924 })
+  Object.defineProperty(window, 'scrollY', { get: () => geometry.scrollY })
+  Object.defineProperty(window, 'innerHeight', { value: 777 })
+  Object.defineProperty(window.document.documentElement, 'scrollHeight', { get: () => geometry.pageBottom })
+  const scroll = (y, expected) => {
+    geometry.scrollY = y
+    window.dispatchEvent(new window.Event('scroll'))
+    flushFrame()
+    assert.equal(toc.querySelector('[aria-current]').textContent, expected)
+    assert.equal(toc.querySelectorAll('.highlight').length, 1)
+  }
+  scroll(0, 'first')
+  scroll(65, 'second')
+  scroll(120, 'third')
+  scroll(147, 'comments')
+  scroll(107, 'third')
+  scroll(67, 'second')
+  scroll(0, 'first')
+  assert.equal(scrolled.length, 0)
+  link('second').click()
+  scroll(147, 'second')
+  assert.equal(scrolled[0].id, 'second')
+  geometry.pageBottom = 3000
+  scroll(120, 'first')
+})
+
 test('a page without article content remains safe to connect and disconnect', (context) => {
   const { toc } = setup(context, { content: false })
   assert.doesNotThrow(() => toc.updatePositionAndStyle())

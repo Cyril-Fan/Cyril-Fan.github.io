@@ -57,9 +57,16 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       const contentBottom = this.contentElement.getBoundingClientRect().bottom
       // A section can still be visible above the next title's scroll margin.
       // Pick a single reading position, independent of the thin progress bars.
-      const readingLine = Math.max(100, Math.min(160, windowHeight / 5))
-      const atEnd = window.scrollY + windowHeight >= document.documentElement.scrollHeight - 2
+      const headerLine = Math.max(100, Math.min(160, windowHeight / 5))
+      const travel = document.documentElement.scrollHeight - windowHeight
+      const atEnd = window.scrollY >= travel - 2
       const rects = this.headings.map(el => el.getBoundingClientRect())
+      // If the headings span more than the page can scroll, a fixed line
+      // would skip the middle sections. Map the available scroll to that span.
+      const span = rects.length ? rects[rects.length - 1].top - rects[0].top : 0
+      const readingLine = travel > 0 && travel < span
+        ? rects[0].top + span * (window.scrollY / travel)
+        : headerLine
       let currentSlug: string | undefined = this.headings[0]?.id
       let target = window.location.hash.slice(1)
       try { target = decodeURIComponent(target) } catch { /* Unrelated fragment. */ }
@@ -84,7 +91,7 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       // At the bottom a short section cannot always be aligned at the top.
       const destination = rects[this.headings.findIndex(h => h.id === target)]
       if (destination && destination.top >= 0 && destination.top < windowHeight &&
-          (atEnd || destination.top <= readingLine)) currentSlug = target
+          (atEnd || destination.top <= headerLine)) currentSlug = target
       else if (atEnd && window.scrollY > 0) currentSlug = this.headings.at(-1)?.id
 
       this.tocLinks.forEach(({ element: el, progressBar: bar, slug }) => {
