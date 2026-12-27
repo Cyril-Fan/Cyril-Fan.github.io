@@ -9,6 +9,12 @@ import {sortPosts,tagUrl,tagSegment} from '../src/lib/blog-presentation.ts'
 await mkdir('work',{recursive:true});const path='work/presentation-'+randomUUID()+'.mjs'
 await build({entryPoints:['src/lib/page-presentation.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
 const p=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
+test('the article header and copyright use the same Shanghai calendar day at midnight',()=>{
+ const date=new Date('2026-12-12T20:30:00Z')
+ assert.equal(p.copyrightDate(date,true),'December 13, 2026')
+ assert.equal(p.copyrightDate(date,false),'2026年12月13日')
+ assert.match(p.dateHTML(date,true),/13 Dec 2026/)
+})
 test('activity sorting compares actual dates, not whether updatedDate exists, with deterministic ties',()=>{
  const posts=[{id:'old',data:{publishDate:'2025-01-01',updatedDate:'2025-02-01'}},{id:'b',data:{publishDate:'2026-01-01'}},{id:'a',data:{publishDate:'2026-01-01'}},{id:'updated',data:{publishDate:'2024-01-01',updatedDate:'2026-02-01'}}]
  assert.deepEqual(sortPosts(posts).map(p=>p.id),['updated','a','b','old']);assert.equal(posts[0].id,'old')
@@ -42,6 +48,7 @@ test('academic years descend, same-year order is preserved, cards expose complet
 })
 
 test('TOC tolerates orphan and skipped heading levels without losing order',()=>{
+ assert.equal(generateToc([{depth:2,slug:'c',text:'C#'}])[0].text,'C#')
  const tree=generateToc([3,5,4,2,4,3,2].map((depth,i)=>({depth,slug:String(i),text:'Heading '+i})))
  assert.deepEqual(tree.map(h=>h.slug),['0','3','6'])
  assert.deepEqual(tree[0].subheadings.map(h=>h.slug),['1','2'])

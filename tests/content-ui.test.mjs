@@ -6,6 +6,7 @@ import ts from 'typescript'
 import * as git from '../supabase/functions/_shared/git-content.ts'
 import * as markdown from '../src/lib/article-markdown.ts'
 import * as fields from '../src/lib/content-fields.ts'
+import * as rules from '../supabase/functions/_shared/content-rules.ts'
 import * as education from '../src/lib/profile-education.ts'
 import * as friendsApi from '../src/lib/friends.ts'
 import * as publishApi from '../src/lib/content-publish.ts'
@@ -28,7 +29,6 @@ async function setup(t,{role='owner',published=null,saved=new Map(),locks,initia
  const files=new Map([[git.PROFILE,profile],[git.ACADEMIC,academic],[git.LINKS,friends]].map(([path,content])=>[path,{path,content,sha:'a'.repeat(40),encoding:'utf-8'}]))
  const calls=[];let override
  class MemoryStore{static async open(){return new MemoryStore()}async save(s){await saveHook(s);saved.set(s.id,structuredClone(s))}async list(){return [...saved.values()].filter(s=>s.owner==='owner').map(s=>structuredClone(s))}async remove(id){saved.delete(id)}async removeIfUnchanged(s){if(JSON.stringify(saved.get(s.id))!==JSON.stringify(s))return false;saved.delete(s.id);return true}close(){}}
- const markCommitted=(files,sub,result)=>files.filter(f=>!sub.changes.some(c=>c.path===f.path&&sub.revisions[f.path]===f.revision&&c.content===f.content)).map(f=>{const sent=sub.changes.find(c=>c.path===f.path);return sent?{...f,baseSha:result.find(r=>r.path===f.path).sha,baseText:sent.content}:f})
  const client={auth:{getSession:async()=>({data:{session:role==='guest'?null:{user:{id:role},access_token:'fixture'}}})}}
  w.fetch=async(url,options)=>{
    const input=options.method==='HEAD'?{action:'image-head',url}:JSON.parse(options.body);calls.push(structuredClone(input))
@@ -45,13 +45,13 @@ async function setup(t,{role='owner',published=null,saved=new Map(),locks,initia
    return {ok:true,json:async()=>result}
  }
  const controls={}
- w.Function('exports','require',controlsCode)(controls,name=>name==='./content-fields'?fields:git)
+ w.Function('exports','require',controlsCode)(controls,name=>name==='./content-fields'?fields:name.endsWith('/content-rules')?rules:git)
  w.require=name=>{
    if(name==='./editor-controls')return controls
    if(name==='./comment-auth')return {getCommentClient:()=>client,COMMENT_AUTH_EVENT:'auth-change'}
    if(name==='./article-markdown')return markdown
    if(name==='./article-interactions')return {enhanceArticle:async()=>{}}
-   if(name==='./content-local')return {...localModule.exports,LocalContentStore:MemoryStore,markCommitted}
+   if(name==='./content-local')return {...localModule.exports,LocalContentStore:MemoryStore}
    if(name==='./content-fields')return fields
    if(name==='./profile-education')return education
    if(name==='./content-media')return {loadMediaIndex:async()=>published}
@@ -434,6 +434,35 @@ test('discard deletes the current local file and removes an empty stored workspa
  assert.ok(!ui.calls.some(c=>c.action==='publish'))
 })
 
+test('signing out while local storage opens keeps the editor closed',async t=>{
+ const ui=await setup(t),Store=ui.root.store.constructor
+ let finish
+ Store.open=()=>new Promise(resolve=>finish=resolve)
+ ui.role('guest');await tick()
+ ui.role('owner');await tick()
+ ui.role('guest');await tick()
+ finish(new Store());await tick()
+ assert.equal(ui.root.querySelector('[data-shell]').hidden,true)
+ assert.equal(ui.root.querySelector('[data-gate]').hidden,false)
+ assert.equal(ui.root.store,undefined)
+ assert.equal(ui.root.space,undefined)
+})
+
+test('discard cannot remove text typed while re-reading the GitHub original',async t=>{
+ const ui=await setup(t)
+ ui.fill('zh.intro','Old value')
+ ui.root.remote.delete(git.PROFILE)
+ let finish
+ ui.override(input=>input.action==='read'?new Promise(resolve=>finish=resolve):null)
+ await ui.click('放弃本地修改');await ui.click('确认')
+ ui.fill('zh.intro','A newer edit')
+ finish({ok:true,json:async()=>({files:[ui.files.get(git.PROFILE)]})})
+ await tick()
+ assert.match(ui.root.file(git.PROFILE).content,/A newer edit/)
+ assert.match(ui.saved.get(ui.root.space.id).files[0].content,/A newer edit/)
+ assert.equal(ui.root.querySelector('[name="zh.intro"]').value,'A newer edit')
+})
+
 test('discard automatically collects attached new uploads but keeps unrelated library uploads',async t=>{
  const ui=await setup(t),attached='public/media/attached.webp',unrelated='public/media/unrelated.webp'
  ui.root.edit(attached,'aW1hZ2U=','base64');ui.root.edit(unrelated,'aW1hZ2U=','base64')
@@ -603,6 +632,25 @@ test('avatar replacement stages new bytes, profile and safe old deletion in one 
  assert.equal(ui.files.has(ui.old),false);assert.equal(JSON.parse(ui.files.get(git.PROFILE).content).avatar,git.publicImage(ui.next))
 })
 
+test('keeping the old avatar survives other review toggles and leaves no pending deletion',async t=>{
+ const ui=await avatarFixture(t)
+ const other='src/content/blogs/tech/kept/index.md'
+ ui.root.edit(other,git.newArticle())
+ await ui.click('检查并发布')
+ const input=path=>[...ui.root.querySelectorAll('.cms-review-row')].find(r=>r.textContent.includes(path)).querySelector('input')
+ assert.equal(input(ui.old).checked,true)
+ input(ui.old).click()
+ input(other).click()
+ assert.equal(input(ui.old).checked,false)
+ input(git.PROFILE).click();input(git.PROFILE).click()
+ assert.equal(input(ui.old).checked,false)
+ assert.equal(input(ui.next).checked,true)
+ await ui.click('提交所选修改');await tick()
+ assert.deepEqual(new Set(ui.calls.find(c=>c.action==='publish').changes.map(c=>c.path)),new Set([git.PROFILE,ui.next]))
+ assert.equal(ui.files.has(ui.old),true)
+ assert.deepEqual([...ui.root.space.files].map(f=>f.path),[other])
+})
+
 test('other content and closed local copies protect old avatar files',async t=>{
  for(const protection of ['content','copy','active','unknown']){
   const locks=mediaLocks(),saved=new Map(),ui=await avatarFixture(t,{locks,saved})
@@ -731,6 +779,45 @@ test('only complete conflict details can be used to rebase an edit',async t=>{
  await ui.click('安全重试同一提交')
  assert.ok(ui.find('采用此合并结果'))
  assert.ok(ui.root.space.files[0].content.includes('my text'))
+})
+
+test('existing article fields show site dates and the default enabled comments without rewriting metadata',async t=>{
+ const ui=await setup(t),path='src/content/blogs/tech/existing/index.md'
+ const date='2026-12-12T20:30:00Z'
+ const source=git.writeArticle(git.newArticle(),{publishDate:date,comment:undefined})
+ ui.files.set(path,{path,content:source,sha:'a'.repeat(40),encoding:'utf-8'})
+ await ui.root.refresh();await ui.root.open(path)
+ const comments=ui.root.querySelector('[name="comment"]')
+ assert.equal(comments.checked,true)
+ assert.equal(ui.root.querySelector('[name="publishDate"]').value,'2026-12-13')
+ assert.equal(ui.root.space.files.length,0)
+ ui.fill('title','Renamed')
+ const data=()=>git.readArticle(ui.root.file(path).content).data
+ assert.equal(data().publishDate,date)
+ assert.equal(data().comment,undefined)
+ comments.click();assert.equal(data().comment,false)
+})
+
+test('both profile previews update independently and never attach an image marked for deletion',async t=>{
+ const ui=await setup(t),src='/media/removed.webp',url='https://cyril-fan.top'+src
+ ui.root.edit('public'+src,null,'base64')
+ const markup='![Unavailable]('+url+')\n\n中文'
+ const zh=ui.w.document.getElementById('field-zh.about'),en=ui.w.document.getElementById('field-en.about')
+ const preview=area=>area.closest('.content-compose').querySelector('.cms-md-preview')
+ const observed=[]
+ const observer=new ui.w.MutationObserver(changes=>{
+   for(const record of changes)if(record.attributeName==='src'&&record.oldValue)observed.push(record.oldValue)
+ })
+ observer.observe(preview(zh),{childList:true,attributes:true,attributeOldValue:true,subtree:true})
+ t.after(()=>observer.disconnect())
+ zh.value=markup;zh.dispatchEvent(new ui.w.Event('input'))
+ en.value='Second preview';en.dispatchEvent(new ui.w.Event('input'))
+ await previewTick()
+ assert.match(preview(zh).textContent,/中文/);assert.match(preview(en).textContent,/Second preview/)
+ assert.ok(preview(zh).querySelector('img:not([src])'))
+ assert.deepEqual(observed,[])
+ assert.equal(zh.value,markup)
+ assert.equal(await ui.root.imageUrl('https://example.org'+src),'https://example.org'+src)
 })
 
 test('article preview skips pending image deletions and preserves the source',async t=>{

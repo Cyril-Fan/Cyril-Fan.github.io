@@ -214,6 +214,41 @@ test('short scroll ranges track all visible sections in both directions without 
   scroll(120, 'first')
 })
 
+test('scrolling past an earlier anchor releases its selection on a short page',t=>{
+  const {window,toc,link,geometry}=setup(t,{includeComments:true})
+  Object.assign(geometry,{first:174,second:306,third:498,comments:643,pageBottom:924})
+  Object.defineProperty(window,'scrollY',{get:()=>geometry.scrollY})
+  Object.defineProperty(window,'innerHeight',{value:777})
+  Object.defineProperty(window.document.documentElement,'scrollHeight',{get:()=>geometry.pageBottom})
+  window.document.getElementById('first').style.scrollMarginTop='96px'
+  link('first').click()
+  for(const [y,slug] of [[78,'first'],[120,'third'],[147,'comments']]){
+    geometry.scrollY=y
+    toc.updatePositionAndStyle()
+    assert.equal(toc.querySelector('[aria-current]').textContent,slug)
+  }
+})
+
+test('a scrollable TOC keeps the active entry visible without pulling the article or undoing manual sidebar scrolling',t=>{
+  const {toc,link,geometry,scrolled,window}=setup(t)
+  const panel=toc.parentElement
+  panel.className='content-sidebar'
+  Object.defineProperties(panel,{clientHeight:{value:180},scrollHeight:{value:600}})
+  panel.getBoundingClientRect=()=>new window.DOMRect(0,96,240,180)
+  for(const [id,offset] of [['first',40],['second',260],['third',500]])
+    link(id).getBoundingClientRect=()=>new window.DOMRect(0,96+offset-panel.scrollTop,210,32)
+  geometry.scrollY=1060
+  toc.updatePositionAndStyle()
+  assert.ok(link('second').getBoundingClientRect().bottom<=276)
+  panel.scrollTop=300
+  toc.updatePositionAndStyle()
+  assert.equal(panel.scrollTop,300)
+  geometry.scrollY=0
+  toc.updatePositionAndStyle()
+  assert.equal(panel.scrollTop,0)
+  assert.deepEqual(scrolled,[])
+})
+
 test('a page without article content remains safe to connect and disconnect', (context) => {
   const { toc } = setup(context, { content: false })
   assert.doesNotThrow(() => toc.updatePositionAndStyle())

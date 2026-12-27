@@ -41,10 +41,8 @@ export class ContentEditor extends HTMLElement{
   private published?:PublishedIndex
   private busy=false
   private blobUrls=new Map<string,string>()
-  private previewTimer?:number
   private statusTimer?:number
   private statusChecking?:Workspace['submission']
-  private previewGeneration=0
   private dialogCancel?:()=>void
   private releaseWorkspace?:()=>void
   private releaseMediaUse?:()=>Promise<void>
@@ -127,7 +125,7 @@ export class ContentEditor extends HTMLElement{
     this.published=undefined;this.referenceCache.clear();this.remote.clear();this.articles.clear();this.translation=undefined;this.entries=[];this.current='';this.busy=false;this.notice('')
     this.resetTools()
     for(const u of this.blobUrls.values())URL.revokeObjectURL(u);this.blobUrls.clear()
-    clearTimeout(this.previewTimer);clearTimeout(this.statusTimer);this.previewGeneration++
+    clearTimeout(this.statusTimer)
   }
   private async call(action:string,data:Record<string,unknown>={}){
     const epoch=this.epoch,{data:{session}}=await this.client!.auth.getSession()
@@ -152,7 +150,14 @@ export class ContentEditor extends HTMLElement{
       this.owner=snapshot.owner;this.head=snapshot.head;this.entries=snapshot.entries
       this.space={id:crypto.randomUUID(),owner:this.owner,repository:REPOSITORY,updated:new Date().toISOString(),files:[]}
       this.holdWorkspace()
-      try{this.store=await LocalContentStore.open(this.owner,snapshot.localKey)}catch{this.notice(this.t('浏览器无法暂存修改。请保留此页面，并及时导出本地副本。','Local storage unavailable. Keep this page open and export your edits.'),true)}
+      try{
+        const store=await LocalContentStore.open(this.owner,snapshot.localKey)
+        if(epoch!==this.epoch){store.close();return}
+        this.store=store
+      }catch{
+        if(epoch!==this.epoch)return
+        this.notice(this.t('浏览器无法暂存修改。请保留此页面，并及时导出本地副本。','Local storage unavailable. Keep this page open and export your edits.'),true)
+      }
       this.q('[data-gate]').hidden=true;this.q('[data-shell]').hidden=false
       await this.selectView(this.view)
       await this.cleanCompletedCopies()
@@ -437,17 +442,20 @@ export class ContentEditor extends HTMLElement{
   }
   private async discard(path:string){
     if(this.busy||this.space?.submission?.changes.some(c=>c.path===path)){this.notice(this.t('此文件仍在提交请求中，请先完成或结束本次请求，再放弃修改。','This file belongs to a pending submission. Finish or end that request before discarding.'),true);return}
+    const space=this.space!,epoch=this.epoch,file=space.files.find(f=>f.path===path),revision=file?.revision
+    const section=this.sectionGeneration
     if(!await this.confirm(this.t('放弃本地修改？','Discard local edits?'),[path,this.t('同时自动清理仅供此内容使用、且已无引用的新图片。其他内容、其他窗口副本和 GitHub 已有图片均保留。','Also removes new images used only by this content that have no remaining references. Other content, other tabs and existing GitHub images are preserved.')]))return
     if(this.entries.some(e=>e.path===path&&e.kind!=='media'))await this.loadTextFiles(this.entries.filter(e=>e.path===path))
-    const space=this.space!,epoch=this.epoch,file=space.files.find(f=>f.path===path),revision=file?.revision
     let copies:Workspace[]|null=null
     try{await this.saving;if(this.store)copies=await this.store.list()}catch{ /* Keep images if another copy cannot be inspected. */ }
-    if(this.epoch!==epoch||this.space!==space)return
-    if(this.translation?.path===path)this.translation=undefined
+    if(this.epoch!==epoch||this.space!==space||section!==this.sectionGeneration)return
     if(this.busy||space.files.find(f=>f.path===path)!==file||file?.revision!==revision){this.notice(this.t('内容刚刚发生变化，请重新确认放弃。','Content changed while checking. Please confirm discard again.'),true);return}
+    if(this.translation?.path===path)this.translation=undefined
     const result=discardLocalFile(space,path,[...this.remote.values()].map(f=>({...f,baseSha:f.sha})),new Set(this.entries.map(e=>e.path)),copies)
     if(result.blocked){this.notice(this.t('图片仍被内容、其他副本或提交任务使用，或暂时无法核对引用，已保留。','Image retained: it is used by content, another copy or a submission, or references could not be checked.'),true);return}
-    space.files=result.files;space.updated=new Date().toISOString();this.releaseUnusedImageUrls();const saved=await this.persist();this.renderList()
+    space.files=result.files;space.updated=new Date().toISOString();this.releaseUnusedImageUrls();const saved=await this.persist()
+    if(this.space!==space||section!==this.sectionGeneration)return
+    this.renderList()
     if(saved)this.notice(copies===null?this.t('已放弃内容修改；暂时无法核对其他副本，因此保留了新图片。','Edits discarded. New images retained because other copies could not be checked.'):this.t(`已放弃修改，自动清理 ${result.removed.length} 张无引用新图片。`,`Edits discarded; ${result.removed.length} unused new images removed.`))
     if(this.remote.has(path))await this.open(path);else if(this.view==='media')await this.mediaLibrary();else this.renderEmpty()
   }
@@ -579,8 +587,19 @@ export class ContentEditor extends HTMLElement{
     const wrap=el('div','','content-compose'),tools=el('div','','cms-toolbar'),tabs=el('div','','cms-preview-tabs'),panes=el('div','','cms-compose-panes')
     const area=el('textarea');area.className='cms-md-editor';area.value=value;area.setAttribute('aria-label',this.t('Markdown 正文','Markdown body'))
     const preview=el('div','','prose dark:prose-invert max-w-none cms-md-preview article-body');preview.setAttribute('aria-label',this.t('实时预览','Live preview'))
-    let previewRevision=0
-    const render=()=>{if(articlePath)return;const revision=++previewRevision,epoch=this.epoch;preview.innerHTML=articleMarkdown(area.value,this.en);void this.previewImages(preview).then(()=>{if(revision===previewRevision&&epoch===this.epoch&&preview.isConnected)void enhanceArticle(preview)})}
+    let previewRevision=0,previewTimer:number|undefined
+    const render=()=>{
+      if(articlePath)return
+      const revision=++previewRevision,epoch=this.epoch
+      const template=el('template')
+      template.innerHTML=articleMarkdown(area.value,this.en)
+      // Detach image URLs before the browser can request staged deletions.
+      const images=this.previewImages(template.content)
+      preview.replaceChildren(template.content)
+      void images.then(()=>{
+        if(revision===previewRevision&&epoch===this.epoch&&preview.isConnected)void enhanceArticle(preview)
+      })
+    }
     const insert=(before:string,after='',placeholder='text')=>{const start=area.selectionStart,end=area.selectionEnd,selected=area.value.slice(start,end)||placeholder;area.setRangeText(before+selected+after,start,end,'select');area.focus();change(area.value);render()}
     const commands=markdownCommands(this.t.bind(this))
     for(const [label,before,after,sample]of commands)tools.append(this.btn(label,()=>insert(before,after,sample)))
@@ -596,7 +615,12 @@ export class ContentEditor extends HTMLElement{
       tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))}
     for(const [mode,label]of [['edit',this.t('编辑','Edit')],['preview',articlePath?this.t('文章预览','Article preview'):this.t('预览','Preview')],['split',this.t('并排','Split')]]){const b=this.btn(label,()=>setMode(mode));b.dataset.mode=mode;tabs.append(b)}
     setMode(window.innerWidth<768?'edit':'split')
-    area.addEventListener('input',()=>{change(area.value);clearTimeout(this.previewTimer);this.previewTimer=window.setTimeout(render,180)})
+    area.addEventListener('input',()=>{
+      change(area.value)
+      if(articlePath)return
+      clearTimeout(previewTimer)
+      previewTimer=window.setTimeout(()=>{if(wrap.isConnected)render()},180)
+    })
     if(articlePath){preview.className='cms-md-preview cms-article-preview';preview.setAttribute('aria-label',this.t('文章整体预览','Full article preview'))}
     const divider=splitDivider(panes,this.t.bind(this))
     panes.append(area,divider,preview);wrap.append(tools,tabs,panes,examples);render();return wrap
@@ -718,12 +742,14 @@ export class ContentEditor extends HTMLElement{
         issue.scrollIntoView?.({block:'nearest'})
       }
     },'cms-primary')
+    let keepOldAvatar=false
     const syncImages=()=>{
       for(const image of files.filter(f=>f.encoding==='base64')){
         const related=owners(image),input=inputs.get(image.path)!
         if(!related.length)continue
-        input.checked=related.some(f=>selected.has(f.path))
-        input.disabled=!!image.content&&input.checked
+        const needed=related.some(f=>selected.has(f.path))
+        input.checked=needed&&!(image.autoRemovedBy===PROFILE&&keepOldAvatar)
+        input.disabled=image.content===null?!needed:needed
         if(input.checked)selected.add(image.path);else selected.delete(image.path)
       }
       send.disabled=!selected.size
@@ -742,6 +768,7 @@ export class ContentEditor extends HTMLElement{
       check.checked=!hidden(f)&&!(f.encoding==='base64'&&f.mediaOwners?.length)
       if(check.checked)selected.add(f.path)
       check.onchange=()=>{
+        if(f.autoRemovedBy===PROFILE)keepOldAvatar=!check.checked
         if(check.checked)selected.add(f.path);else selected.delete(f.path)
         issue.replaceChildren()
         if(f.encoding!=='base64')syncImages()
@@ -1038,7 +1065,6 @@ export class ContentEditor extends HTMLElement{
     label.append(input);wrap.append(label,status);return wrap
   }
   private async imageUrl(url:string,from=this.current):Promise<string>{
-    if(/^https:/.test(url))return url
     const path=imageRepositoryPath(url,from)
     let f=this.file(path)
     if(f?.content===null)throw new Error(this.t('图片已标记删除，发布前可撤销。','Image marked for deletion; undo before publishing.'))
@@ -1067,7 +1093,15 @@ export class ContentEditor extends HTMLElement{
     if(!f)return url
     throw new Error(this.t('图片数据不可用。','Image data unavailable.'))
   }
-  private async previewImages(root:HTMLElement){await Promise.all([...root.querySelectorAll<HTMLImageElement>('img')].map(async img=>{try{img.src=await this.imageUrl(img.getAttribute('src')||'')}catch{img.removeAttribute('src');img.alt=this.t('图片不可用或待删除','Image unavailable or marked for deletion')}}))}
+  private async previewImages(root:DocumentFragment){
+    await Promise.all([...root.querySelectorAll('img[src]')].map(async img=>{
+      const src=img.getAttribute('src')
+      img.removeAttribute('src')
+      if(!src)return
+      try{img.setAttribute('src',await this.imageUrl(src))}
+      catch{if(!img.getAttribute('alt'))img.setAttribute('alt',this.t('图片不可用或待删除','Image unavailable or marked for deletion'))}
+    }))
+  }
   private releaseUnusedImageUrls(){
     for(const [key,url]of this.blobUrls){if(!key.startsWith('export-')){URL.revokeObjectURL(url);this.blobUrls.delete(key)}}
   }

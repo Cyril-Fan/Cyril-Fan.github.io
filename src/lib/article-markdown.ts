@@ -107,12 +107,21 @@ function themePresentation(options: { en?: boolean } = {}){
 }
 function articleStructure(options:{en?:boolean}={}){
   return (tree:HtmlRoot)=>{
-    const used=new Map<string,number>()
+    const used=new Set(['content','content-header','sidebar','to-top-btn','mobile-page-contents','header-navigation','footnote-label'])
+    const nextSuffix=new Map<string,number>()
     const text=(n:HtmlNode):string=>n.type==='text'?n.value:'children' in n?n.children.map(text).join(''):''
     const visit=(n:HtmlNode)=>{
       if(n.type==='element'&&/^h[1-6]$/.test(n.tagName)){
-        const base=text(n).trim().toLowerCase().replace(/[\s]+/g,'-').replace(/[^\p{L}\p{N}_-]/gu,'')||'section',count=used.get(base)||0
-        used.set(base,count+1);const id=n.properties?.id||(base==='comments'?'article-comments':base)+(count?'-'+count:'');n.properties||={};n.properties.id=id
+        const slug=text(n).trim().toLowerCase().replace(/\s+/g,'-').replace(/[^\p{L}\p{N}_-]/gu,'')||'section'
+        const base=slug==='comments'?'article-comments':slug
+        let id=String(n.properties.id||base)
+        if(!n.properties.id){
+          let suffix=nextSuffix.get(base)||1
+          while(used.has(id))id=base+'-'+suffix++
+          nextSuffix.set(base,suffix)
+          n.properties.id=id
+        }
+        used.add(id)
         n.children.push({type:'element',tagName:'a',properties:{href:'#'+id,className:['anchor'],'ariaLabel':options.en?'Link to section':'跳转到此章节'},children:[{type:'text',value:'#'}]})
       }
       if(n.type==='element'&&n.tagName==='img'){n.properties||={};n.properties.className=['zoomable'];n.properties.loading='lazy'}

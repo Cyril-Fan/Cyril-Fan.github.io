@@ -1,4 +1,5 @@
 import { ARTICLE_LIMITS, PROFILE, pathKind } from '../../supabase/functions/_shared/git-content'
+import { siteDate } from '../../supabase/functions/_shared/content-rules'
 import { optionLabel, type Field } from './content-fields'
 
 export const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',className='')=>{const n=document.createElement(tag);n.textContent=text;n.className=className;return n}
@@ -51,8 +52,15 @@ export function renderFields(ui:EditorUI,fields:Field[],value:Record<string,unkn
       if(input instanceof HTMLTextAreaElement&&prefix.endsWith('education.'))input.rows=3
       if(input instanceof HTMLSelectElement)for(const option of f.options||[]){const o=el('option',optionLabel(option,ui.en));o.value=option;input.append(o)}
       if(input instanceof HTMLInputElement)input.type=f.type==='checkbox'?'checkbox':f.type==='date'?'date':f.type==='number'?'number':'text'
-      if(f.type==='checkbox')(input as HTMLInputElement).checked=value[f.key]===true
-      else input.value=String(value[f.key]??'')
+      if(f.type==='checkbox'){
+        const checked=value[f.key]??(f.key==='comment'&&pathKind(ui.current)==='post')
+        ;(input as HTMLInputElement).checked=checked===true
+      }else{
+        const raw=String(value[f.key]??'')
+        input.value=raw
+        // Date controls reject timestamps. Keep the source intact until edited.
+        if(f.type==='date'&&!input.value&&Number.isFinite(Date.parse(raw)))input.value=siteDate(new Date(raw))
+      }
       input.addEventListener('input',()=>{
         if(f.type==='checkbox')value[f.key]=(input as HTMLInputElement).checked
         else if(f.type==='number')value[f.key]=input.value===''?undefined:Number(input.value)

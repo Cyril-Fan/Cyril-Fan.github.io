@@ -66,15 +66,17 @@ const { meta, highlightColor, progressEnd, ...props } = Astro.props
     .sidebar-track {
       position:sticky;
       top:6rem;
+      --sidebar-height:calc(100vh - 12.5rem);
+    }
+    @supports (height:100dvh) {
+      .sidebar-track { --sidebar-height:calc(100dvh - 12.5rem); }
     }
     /* Allow a small lift above the footer without stretching the scrollable TOC. */
     .sidebar-track:has(:global(toc-heading)) {
-      min-height:min(100%, calc(100vh - 12.5rem));
-      min-height:min(100%, calc(100dvh - 12.5rem));
+      min-height:min(100%, var(--sidebar-height));
     }
     .content-sidebar {
-      max-height:calc(100vh - 8rem);
-      max-height:calc(100dvh - 8rem);
+      max-height:var(--sidebar-height);
       overflow-y:auto;
       scrollbar-width:thin;
     }

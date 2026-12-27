@@ -2,6 +2,7 @@
 import type { CollectionEntry } from 'astro:content'
 import { cn } from '@/utils'
 import { Icon } from '@/components/user'
+import { copyrightDate } from '../../lib/page-presentation'
 import config from '@/site-config'
 
 interface Props {
@@ -13,12 +14,6 @@ const { data: { title, publishDate, updatedDate }, class: className } = Astro.pr
 const english = Astro.currentLocale === 'en'
 const author = english ? config.author_en || config.author : config.author
 const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? 'https://cyril-fan.top').href
-const formatDate = (date: Date) => date.toLocaleDateString(english ? 'en-US' : 'zh-CN', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  timeZone: 'Asia/Shanghai'
-})
 ---
 
 <div
@@ -38,14 +33,14 @@ const formatDate = (date: Date) => date.toLocaleDateString(english ? 'en-US' : '
     <div>
       <dt class='text-muted-foreground'>{english ? 'Published' : '发布日期'}</dt>
       <dd class='text-foreground'>
-        <time data-copyright-published datetime={publishDate.toISOString()}>{formatDate(publishDate)}</time>
+        <time data-copyright-published datetime={publishDate.toISOString()}>{copyrightDate(publishDate, english)}</time>
       </dd>
     </div>
     {updatedDate && (
       <div>
         <dt class='text-muted-foreground'>{english ? 'Updated' : '更新日期'}</dt>
         <dd class='text-foreground'>
-          <time data-copyright-updated datetime={updatedDate.toISOString()}>{formatDate(updatedDate)}</time>
+          <time data-copyright-updated datetime={updatedDate.toISOString()}>{copyrightDate(updatedDate, english)}</time>
         </dd>
       </div>
     )}

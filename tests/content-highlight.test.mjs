@@ -13,6 +13,27 @@ await build({stdin:{
 },bundle:true,packages:'external',platform:'node',format:'esm',outfile:path})
 const {highlightCode,renderArticleDocument,enhanceArticle}=await import(pathToFileURL(process.cwd()+'/'+path));await unlink(path)
 
+test('rendering fenced code preserves literal replacement tokens and surrounding paragraphs',async t=>{
+ const code="echo $$ $& $` $'"
+ const {html}=await renderArticleDocument(['before','~~~text',code,'~~~','after','~~~text',code,'~~~'].join('\n'))
+ const dom=new JSDOM(html);t.after(()=>dom.window.close())
+ const text=selector=>[...dom.window.document.querySelectorAll(selector)].map(n=>n.textContent.trim())
+ assert.deepEqual(text('pre code'),[code,code])
+ assert.deepEqual(text('p'),['before','after'])
+})
+
+test('headings keep distinct anchors and readable labels despite collisions, links or a trailing hash',async t=>{
+ const labels=['Content','Comments','Article Comments','Introduction','Introduction','Introduction-1','C#','[Overview](#introduction)']
+ const {html,headings}=await renderArticleDocument(labels.map(s=>'## '+s).join('\n\n'))
+ const dom=new JSDOM('<main id="content">'+html+'</main><section id="comments"></section>');t.after(()=>dom.window.close())
+ const doc=dom.window.document
+ assert.equal(headings.length,labels.length)
+ assert.equal(headings[1].slug,'article-comments')
+ assert.equal(headings[4].slug,'introduction-1')
+ assert.deepEqual(headings.map(h=>h.text),[...labels.slice(0,-1),'Overview'])
+ headings.forEach(({slug},i)=>assert.equal(doc.getElementById(slug),doc.querySelectorAll('h2')[i],slug))
+})
+
 test('code copy briefly confirms success and restarts its timer without changing the code',async t=>{
  const dom=new JSDOM('<html lang="zh"><main><div class="article-code"><button data-copy-code></button><pre class="shiki"><code>print("Hello")</code></pre></div></main></html>')
  t.after(()=>dom.window.close());const root=dom.window.document.querySelector('main'),button=root.querySelector('button'),timers=new Map();let sequence=0,fail=false

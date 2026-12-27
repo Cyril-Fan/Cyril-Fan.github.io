@@ -196,6 +196,10 @@ export function markCommitted(files:LocalFile[],submission:Submission,results:{p
   const selected=new Map(submission.changes.map(c=>[c.path,c])),next:LocalFile[]=[]
   for(const file of files){
     const sent=selected.get(file.path),result=results.find(r=>r.path===file.path)
+    // An optional deletion declined during review belongs only to that edit.
+    // Retire the suggestion after its owner commits, never the actual image.
+    if(!sent&&file.content===null&&file.autoRemovedBy&&selected.has(file.autoRemovedBy)&&
+      results.some(r=>r.path===file.autoRemovedBy))continue
     if(!sent||!result){next.push(file);continue}
     if(file.revision===submission.revisions[file.path]&&file.content===sent.content)continue
     // Typing continued after Publish: rebase the newer local edit, never erase it.

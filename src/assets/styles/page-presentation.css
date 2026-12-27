@@ -307,13 +307,18 @@
   line-height: 1.6;
   color: hsl(var(--muted-foreground));
 }
-@media (max-width: 640px) {
-  .interest-grid,
-  .academic-projects {
+/* The side column takes space from the cards on small tablets. */
+@media (max-width: 640px), (min-width: 768px) and (max-width: 959.98px) {
+  .interest-grid {
     grid-template-columns: 1fr;
   }
   .interest-card {
     min-height: 4.5rem;
+  }
+}
+@media (max-width: 640px) {
+  .academic-projects {
+    grid-template-columns: 1fr;
   }
   .academic-card-content {
     padding: 1rem;

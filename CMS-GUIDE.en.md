@@ -103,7 +103,11 @@ The fixed PNG preserves dimensions and transparency without lossy encoding. For 
 
 
 ### Avatar replacement and education (2026-10-31)
-Choose/upload an avatar under Home & About. It stays local until Review & publish; the new image, profile reference and safe old-image removal share one commit. Images referenced by other content, saved local copies or active editor tabs in this browser are retained. Failed checks also retain files. Other browsers/devices cannot inspect each other's offline copies; publish or transfer those copies before switching devices. Unused intermediate avatar uploads are collected during review/discard, while independent library uploads remain.
+Choose or upload an avatar under Home & About. It stays local until you publish. Review & publish selects the required image when you select the profile. Both go into the same commit, along with any approved removal.
+
+To keep the original image, uncheck “Unused previous avatar”. Changing other selections in this review leaves it unchecked. Once the profile is committed, the removal suggestion disappears and the original file stays in the GitHub image library.
+
+Images referenced by other content, saved local copies or active editor tabs in this browser are retained. Failed checks also retain files. Other browsers/devices cannot inspect each other's offline copies. Publish or transfer those copies before switching devices. Unused intermediate avatar uploads are collected during review or discard, while independent library uploads remain.
 
 Under each language's Education section, enter school, major and dates on three lines in First education / Second education. A nonempty second education appears above the first; clearing it hides it. The school link belongs to the first entry. Existing legacy local copies are converted when edited, without overwriting their text.
 

@@ -51,6 +51,20 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       })
     }
 
+    // Scroll only inside the outline, and leave a manually browsed list alone
+    // until the reader enters another section or reopens the mobile panel.
+    private revealCurrent = () => {
+      const panel = this.closest<HTMLElement>('.content-sidebar, .mobile-toc-panel')
+      if (!panel?.clientHeight || panel.scrollHeight <= panel.clientHeight) return
+      const link = this.querySelector<HTMLElement>('[aria-current]')
+      if (!link || (this.contains(document.activeElement) && document.activeElement !== link)) return
+      const bounds = panel.getBoundingClientRect()
+      const rect = link.getBoundingClientRect()
+      if (link === this.tocLinks[0]?.element) panel.scrollTop = 0
+      else if (rect.bottom > bounds.bottom - 8) panel.scrollTop += rect.bottom - bounds.bottom + 8
+      else if (rect.top < bounds.top + 8) panel.scrollTop += rect.top - bounds.top - 8
+    }
+
     updatePositionAndStyle = () => {
       if (!this.contentElement) return
       const windowHeight = window.innerHeight
@@ -89,25 +103,34 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       })
 
       // At the bottom a short section cannot always be aligned at the top.
-      const destination = rects[this.headings.findIndex(h => h.id === target)]
-      if (destination && destination.top >= 0 && destination.top < windowHeight &&
+      const index = this.headings.findIndex(h => h.id === target)
+      const destination = rects[index]
+      // A hash persists after manual scrolling. Release an earlier heading
+      // once it has moved above its anchor position on a short page.
+      const margin = destination && travel > 0 && travel < span
+        ? parseFloat(getComputedStyle(this.headings[index]).scrollMarginTop) || 0 : 0
+      if (destination && destination.top >= Math.max(0, margin - 2) && destination.top < windowHeight &&
           (atEnd || destination.top <= headerLine)) currentSlug = target
       else if (atEnd && window.scrollY > 0) currentSlug = this.headings.at(-1)?.id
 
+      let changed = false
       this.tocLinks.forEach(({ element: el, progressBar: bar, slug }) => {
         const { inView, progress } = this.headingProgress[slug] ?? { inView: false, progress: 0 }
         const active = slug === currentSlug
         el.classList.toggle('highlight', active)
         el.classList.toggle('highlight-bg-translucent', active)
         el.classList.toggle('rounded-2xl', active)
-        if (active) el.setAttribute('aria-current', 'location')
-        else el.removeAttribute('aria-current')
+        if (active && !el.hasAttribute('aria-current')) {
+          el.setAttribute('aria-current', 'location')
+          changed = true
+        } else if (!active) el.removeAttribute('aria-current')
         if (bar) {
           bar.classList.toggle('readed', !inView && progress === 1)
           bar.classList.toggle('highlight-bg', inView)
           bar.style.setProperty('height', `${progress * 90}%`)
         }
       })
+      if (changed) this.revealCurrent()
     }
 
     connectedCallback() {
@@ -157,6 +180,8 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       window.addEventListener('toc:navigate', this.requestUpdate, { signal })
       window.addEventListener('hashchange', this.requestUpdate, { signal })
       window.addEventListener('resize', this.requestUpdate, { passive: true, signal })
+      window.addEventListener('resize', this.revealCurrent, { passive: true, signal })
+      this.closest('.mobile-toc details')?.addEventListener('toggle', this.revealCurrent, { signal })
       window.addEventListener('load', this.requestUpdate, { once: true, signal })
       this.contentElement?.addEventListener('load', this.requestUpdate, { capture: true, signal })
       if (this.contentElement && typeof ResizeObserver !== 'undefined') {

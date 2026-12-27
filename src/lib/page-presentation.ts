@@ -25,6 +25,9 @@ export const safeDisplayUrl = (v: unknown, image = false) => {
 }
 export const iconHTML = (name: string) =>
   `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">${Object.hasOwn(Icons, name) ? Icons[name as keyof typeof Icons] : Icons.earth}</svg>`
+export const copyrightDate = (date: Date, en = false) => date.toLocaleDateString(en ? 'en-US' : 'zh-CN', {
+  year: 'numeric', month: 'long', day: 'numeric', timeZone: SITE_TIME_ZONE
+})
 export const dateHTML = (value: Date | string | number, en = false) => {
   const d = new Date(value)
   return Number.isFinite(d.valueOf())

@@ -76,11 +76,12 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
   import { enhanceArticle } from '../../lib/article-interactions'
   import {
     articleMinutes,
-    dateHTML,
+    copyrightDate,
     renderArticleHeader,
     renderArticleNeighbors
   } from '../../lib/page-presentation'
   import { tagUrl } from '../../lib/blog-presentation'
+  import { SITE_TIME_ZONE } from '../../../supabase/functions/_shared/content-rules'
   import { tocMarkup } from '../../lib/toc-markup'
 
   import type { previewLinks } from '../../lib/content-preview'
@@ -117,7 +118,7 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
     if(post.language)language.textContent=post.language
     else language.parentElement!.remove()
     const time=node.querySelector('time')!
-    time.textContent=Number.isFinite(+date)?date.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'}):'—'
+    time.textContent=Number.isFinite(+date)?date.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:SITE_TIME_ZONE}):'—'
     time.dateTime=Number.isFinite(+date)?date.toISOString():''
     node.querySelector('small')!.textContent=updated>published?(en?'Updated':'更新'):(en?'Published':'发布')
     const tags=node.querySelector('.tag-list')!,item=tags.firstElementChild!
@@ -208,11 +209,11 @@ const blank = { title: '', publishDate: new Date(0), updatedDate: new Date(0) }
         ['updated', data.updatedDate]
       ]) {
         const time = document.querySelector<HTMLTimeElement>(`[data-copyright-${name}]`)!
-        const parsed = document.createElement('template')
-        parsed.innerHTML = dateHTML(value, en)
-        time.textContent = parsed.content.textContent
-        time.dateTime = parsed.content.querySelector('time')?.dateTime || ''
-        ;(time.closest('dl>div') as HTMLElement).hidden = !value
+        const date = new Date(value ?? NaN)
+        const valid = Number.isFinite(+date)
+        time.textContent = valid ? copyrightDate(date, en) : ''
+        time.dateTime = valid ? date.toISOString() : ''
+        ;(time.closest('dl>div') as HTMLElement).hidden = !valid
       }
       const copy = document.querySelector<HTMLElement>('[data-copy-article-link]')!
       copy.dataset.copyText = url

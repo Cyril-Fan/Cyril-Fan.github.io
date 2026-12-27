@@ -36,7 +36,16 @@ export async function highlightCode(code:string,language:string,meta=''){
 export async function renderArticleDocument(source:string,en=false){
   let html=articleMarkdown(source,en)
   const blocks=[...html.matchAll(/<pre><code([^>]*)>([\s\S]*?)<\/code><\/pre>/g)]
-  for(const match of blocks)html=html.replace(match[0],await highlightCode(decode(match[2]),match[1].match(/class="language-([^"]+)"/)?.[1]||'text',decode(match[1].match(/data-meta="([^"]+)"/)?.[1]||'')))
-  const headings=[...html.matchAll(/<h([1-6]) id="([^"]+)">([\s\S]*?)<\/h[1-6]>/g)].map(m=>({depth:Number(m[1]),slug:m[2],text:decode(m[3].replace(/<a class="anchor"[\s\S]*?<\/a>|<a href="#[\s\S]*?<\/a>/g,'').replace(/<[^>]*>/g,''))}))
+  for(const match of blocks){
+    const language=match[1].match(/class="language-([^"]+)"/)?.[1]||'text'
+    const meta=decode(match[1].match(/data-meta="([^"]+)"/)?.[1]||'')
+    const highlighted=await highlightCode(decode(match[2]),language,meta)
+    // A string replacement would interpret literal $ tokens in the code.
+    html=html.replace(match[0],()=>highlighted)
+  }
+  const headings=[...html.matchAll(/<h([1-6]) id="([^"]+)">([\s\S]*?)<\/h[1-6]>/g)].map(m=>({
+    depth:Number(m[1]),slug:m[2],
+    text:decode(m[3].replace(/<a [^>]*class="anchor"[^>]*>#<\/a>$/,'').replace(/<[^>]*>/g,''))
+  }))
   return {html,headings}
 }
