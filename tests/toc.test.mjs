@@ -249,6 +249,26 @@ test('a scrollable TOC keeps the active entry visible without pulling the articl
   assert.deepEqual(scrolled,[])
 })
 
+test('closed details do not take the highlight and TOC navigation opens the target before scrolling',t=>{
+  const {window,toc,link,geometry,flushFrame}=setup(t)
+  const doc=window.document,heading=doc.getElementById('second')
+  const outer=doc.createElement('details'),inner=doc.createElement('details')
+  heading.before(outer);outer.append(inner);inner.append(heading)
+  const rect=heading.getBoundingClientRect
+  heading.getBoundingClientRect=()=>outer.open&&inner.open?rect():new window.DOMRect()
+  let visibleWhenScrolled=false
+  heading.scrollIntoView=()=>{visibleWhenScrolled=outer.open&&inner.open}
+  toc.updatePositionAndStyle()
+  assert.equal(link('first').getAttribute('aria-current'),'location')
+  assert.equal(link('second').hasAttribute('aria-current'),false)
+  link('second').click()
+  assert.equal(visibleWhenScrolled,true)
+  geometry.scrollY=geometry.second-100;flushFrame()
+  assert.equal(link('second').getAttribute('aria-current'),'location')
+  outer.open=false;outer.dispatchEvent(new window.Event('toggle'));flushFrame()
+  assert.equal(link('first').getAttribute('aria-current'),'location')
+})
+
 test('a page without article content remains safe to connect and disconnect', (context) => {
   const { toc } = setup(context, { content: false })
   assert.doesNotThrow(() => toc.updatePositionAndStyle())

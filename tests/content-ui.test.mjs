@@ -798,6 +798,22 @@ test('existing article fields show site dates and the default enabled comments w
  comments.click();assert.equal(data().comment,false)
 })
 
+test('editing a title preserves existing tags with commas and does not add missing tags',async t=>{
+ const ui=await setup(t)
+ for(const tags of [['ACM, ICPC','甲，乙','C#'],undefined]){
+   const path='src/content/blogs/tech/'+(tags?'tagged':'untagged')+'/index.md'
+   const content=git.writeArticle(git.newArticle(),{tags})
+   ui.files.set(path,{path,content,sha:'a'.repeat(40),encoding:'utf-8'})
+   await ui.root.refresh();await ui.root.open(path)
+   const stored=()=>git.readArticle(ui.root.file(path).content).data.tags
+   ui.fill('title','New title')
+   assert.deepEqual(stored(),tags)
+   ui.fill('tags','Math, C++，C#')
+   ui.fill('description','New summary')
+   assert.deepEqual(stored(),['Math','C++','C#'])
+ }
+})
+
 test('both profile previews update independently and never attach an image marked for deletion',async t=>{
  const ui=await setup(t),src='/media/removed.webp',url='https://cyril-fan.top'+src
  ui.root.edit('public'+src,null,'base64')

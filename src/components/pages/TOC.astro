@@ -74,19 +74,21 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       const headerLine = Math.max(100, Math.min(160, windowHeight / 5))
       const travel = document.documentElement.scrollHeight - windowHeight
       const atEnd = window.scrollY >= travel - 2
-      const rects = this.headings.map(el => el.getBoundingClientRect())
+      // Hidden headings stay navigable, but have no position on the reading page.
+      const headings = this.headings.filter(el => !el.closest('details:not([open])'))
+      const rects = headings.map(el => el.getBoundingClientRect())
       // If the headings span more than the page can scroll, a fixed line
       // would skip the middle sections. Map the available scroll to that span.
       const span = rects.length ? rects[rects.length - 1].top - rects[0].top : 0
       const readingLine = travel > 0 && travel < span
         ? rects[0].top + span * (window.scrollY / travel)
         : headerLine
-      let currentSlug: string | undefined = this.headings[0]?.id
+      let currentSlug: string | undefined = headings[0]?.id
       let target = window.location.hash.slice(1)
       try { target = decodeURIComponent(target) } catch { /* Unrelated fragment. */ }
       this.headingProgress = {}
 
-      this.headings.forEach((el, index) => {
+      headings.forEach((el, index) => {
         const headingRect = rects[index]
         const sectionStart = headingRect.top
         const sectionEnd = rects[index + 1]?.top ?? contentBottom
@@ -103,15 +105,15 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       })
 
       // At the bottom a short section cannot always be aligned at the top.
-      const index = this.headings.findIndex(h => h.id === target)
+      const index = headings.findIndex(h => h.id === target)
       const destination = rects[index]
       // A hash persists after manual scrolling. Release an earlier heading
       // once it has moved above its anchor position on a short page.
       const margin = destination && travel > 0 && travel < span
-        ? parseFloat(getComputedStyle(this.headings[index]).scrollMarginTop) || 0 : 0
+        ? parseFloat(getComputedStyle(headings[index]).scrollMarginTop) || 0 : 0
       if (destination && destination.top >= Math.max(0, margin - 2) && destination.top < windowHeight &&
           (atEnd || destination.top <= headerLine)) currentSlug = target
-      else if (atEnd && window.scrollY > 0) currentSlug = this.headings.at(-1)?.id
+      else if (atEnd && window.scrollY > 0) currentSlug = headings.at(-1)?.id
 
       let changed = false
       this.tocLinks.forEach(({ element: el, progressBar: bar, slug }) => {
@@ -165,6 +167,9 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
           e.preventDefault()
           const mobileMenu=this.closest<HTMLDetailsElement>('.mobile-toc details')
           if(mobileMenu)mobileMenu.open=false
+          for (let box = directHeading.closest('details'); box; box = box.parentElement?.closest('details') ?? null) {
+            box.open = true
+          }
           const fragment = link.element.getAttribute('href') || ''
           if (window.location.hash !== fragment) history.pushState(null, '', fragment)
           if (!directHeading.hasAttribute('tabindex')) directHeading.tabIndex = -1
@@ -184,6 +189,7 @@ const html = tocMarkup(headings,Astro.currentLocale==='en')
       this.closest('.mobile-toc details')?.addEventListener('toggle', this.revealCurrent, { signal })
       window.addEventListener('load', this.requestUpdate, { once: true, signal })
       this.contentElement?.addEventListener('load', this.requestUpdate, { capture: true, signal })
+      this.contentElement?.addEventListener('toggle', this.requestUpdate, { capture: true, signal })
       if (this.contentElement && typeof ResizeObserver !== 'undefined') {
         this.resizeObserver = new ResizeObserver(this.requestUpdate)
         this.resizeObserver.observe(this.contentElement)

@@ -1,4 +1,5 @@
 import { unified } from 'unified'
+import type { MarkdownHeading } from 'astro'
 import type { Blockquote, Nodes as MdNode, Paragraph, Parent as MdParent, Root as MdRoot, RootContent } from 'mdast'
 import type { Element as HtmlElement, Nodes as HtmlNode, Root as HtmlRoot } from 'hast'
 import remarkParse from 'remark-parse'
@@ -13,10 +14,14 @@ import { Icons } from '../libs/icons.ts'
 /** Data-only theme syntax shared by the editor and published articles. */
 export function prepareThemeSource(source: string): string {
   let fence='',math=false
-  return source.split('\n').map(line=>{
-    const marker=line.match(/^\s*(```+|~~~+)/)
-    if(marker){fence=fence?'':marker[1];return line}
-    if(fence)return line
+  return source.split(/\r\n?|\n/).map(line=>{
+    const marker=line.match(/^\s*(`{3,}|~{3,})(.*)$/)
+    if(fence){
+      // A closing fence must use the same character, be at least as long and stand alone.
+      if(marker?.[1].startsWith(fence)&&!marker[2].trim())fence=''
+      return line
+    }
+    if(marker&&!math&&!(marker[1][0]==='`'&&marker[2].includes('`'))){fence=marker[1];return line}
     if(/^\s*\$\$/.test(line)&&((line.match(/\$\$/g)||[]).length%2))math=!math
     if(math)return line
     let value=line
@@ -105,14 +110,19 @@ function themePresentation(options: { en?: boolean } = {}){
     };walk(tree)
   }
 }
-function articleStructure(options:{en?:boolean}={}){
+function articleStructure(options:{en?:boolean;headings?:MarkdownHeading[]}={}){
   return (tree:HtmlRoot)=>{
     const used=new Set(['content','content-header','sidebar','to-top-btn','mobile-page-contents','header-navigation','footnote-label'])
     const nextSuffix=new Map<string,number>()
-    const text=(n:HtmlNode):string=>n.type==='text'?n.value:'children' in n?n.children.map(text).join(''):''
+    const text=(n:HtmlNode):string=>{
+      if(n.type==='text')return n.value
+      if(n.type==='element'&&n.tagName==='img')return String(n.properties.alt||'')
+      return 'children' in n?n.children.map(text).join(''):''
+    }
     const visit=(n:HtmlNode)=>{
       if(n.type==='element'&&/^h[1-6]$/.test(n.tagName)){
-        const slug=text(n).trim().toLowerCase().replace(/\s+/g,'-').replace(/[^\p{L}\p{N}_-]/gu,'')||'section'
+        const label=text(n).trim()
+        const slug=label.toLowerCase().replace(/\s+/g,'-').replace(/[^\p{L}\p{N}_-]/gu,'')||'section'
         const base=slug==='comments'?'article-comments':slug
         let id=String(n.properties.id||base)
         if(!n.properties.id){
@@ -122,6 +132,8 @@ function articleStructure(options:{en?:boolean}={}){
           n.properties.id=id
         }
         used.add(id)
+        // Read the label before KaTeX adds its visual and accessibility representations.
+        if(label&&!classesOf(n).includes('sr-only'))options.headings?.push({depth:Number(n.tagName[1]),slug:id,text:label})
         n.children.push({type:'element',tagName:'a',properties:{href:'#'+id,className:['anchor'],'ariaLabel':options.en?'Link to section':'跳转到此章节'},children:[{type:'text',value:'#'}]})
       }
       if(n.type==='element'&&n.tagName==='img'){n.properties||={};n.properties.className=['zoomable'];n.properties.loading='lazy'}
@@ -156,10 +168,10 @@ export function boundedArticleMath() {
   }
 }
 export const articleMathOptions = { trust:false, strict:'ignore' as const, maxExpand:100, maxSize:10 }
-export function articleMarkdown(source: string,en=false): string {
+export function articleMarkdown(source: string,en=false,headings?:MarkdownHeading[]): string {
   return String(unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(literalArticleHtml).use(themeBlocks).use(codeMetadata).use(boundedArticleMath)
     // remark-rehype already prefixes footnote IDs. Raw HTML is literal text, so
     // sanitizing a second prefix would break every footnote/back-reference link.
     .use(remarkRehype,{footnoteLabel:en?'Footnotes':'脚注',footnoteBackLabel:en?'Back to reference':'返回引用'}).use(rehypeSanitize,{...defaultSchema,clobberPrefix:'',tagNames:[...defaultSchema.tagNames!,'aside','details','summary'],attributes:{...defaultSchema.attributes,'*':[...(defaultSchema.attributes?.['*']||[]),['className',/^theme-/]],code:[['className',/^language-./,'math-inline','math-display'],'dataMeta']}})
-    .use(themePresentation,{en}).use(rehypeKatex,articleMathOptions).use(articleStructure,{en}).use(rehypeStringify).processSync(prepareThemeSource(source.slice(0,500000))))
+    .use(themePresentation,{en}).use(articleStructure,{en,headings}).use(rehypeKatex,articleMathOptions).use(rehypeStringify).processSync(prepareThemeSource(source.slice(0,500000))))
 }

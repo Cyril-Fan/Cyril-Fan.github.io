@@ -34,6 +34,28 @@ test('headings keep distinct anchors and readable labels despite collisions, lin
  headings.forEach(({slug},i)=>assert.equal(doc.getElementById(slug),doc.querySelectorAll('h2')[i],slug))
 })
 
+test('outline labels use the original formula once and include image alt text',async t=>{
+ const {html,headings}=await renderArticleDocument('## 时间复杂度 $O(n^2)$\n\n## ![Flow chart](./flow.png)\n\n## ![](/photo.png)\n\nText[^1]\n\n[^1]: Note')
+ const dom=new JSDOM(html);t.after(()=>dom.window.close())
+ const doc=dom.window.document
+ assert.ok(doc.querySelector('h2 .katex'))
+ assert.deepEqual(headings.map(h=>h.text),['时间复杂度 O(n^2)','Flow chart'])
+ for(const h of headings)assert.equal(doc.getElementById(h.slug)?.tagName,'H2')
+ assert.ok(doc.getElementById('footnote-label'))
+})
+
+test('shorter or different fences inside examples do not enable or disable theme markup',async t=>{
+ for(const [outer,inner,eol] of [['~~~~','~~~','\n'],['````','```','\n'],['~~~','```','\r\n'],['```','~~~','\r\n']]){
+   const code=[inner+'js',':::tip','hello',':::','<Collapse title="Demo">','</Collapse>'].join('\n')
+   const source=[outer+'text',code,outer,'',':::note Test','Outside',':::'].join('\n')
+   const {html}=await renderArticleDocument(source.replaceAll('\n',eol))
+   const dom=new JSDOM(html);t.after(()=>dom.window.close())
+   const doc=dom.window.document
+   assert.equal(doc.querySelector('pre code').textContent.trimEnd(),code)
+   assert.match(doc.querySelector('aside.theme-note')?.textContent||'',/Outside/)
+ }
+})
+
 test('code copy briefly confirms success and restarts its timer without changing the code',async t=>{
  const dom=new JSDOM('<html lang="zh"><main><div class="article-code"><button data-copy-code></button><pre class="shiki"><code>print("Hello")</code></pre></div></main></html>')
  t.after(()=>dom.window.close());const root=dom.window.document.querySelector('main'),button=root.querySelector('button'),timers=new Map();let sequence=0,fail=false

@@ -501,20 +501,25 @@ export class ContentEditor extends HTMLElement{
   }
   private articleEditor(path:string,source:string,target:HTMLElement){
     const parsed=readArticle(source),form=clone(parsed.data)
-    if(pathKind(path)==='post')form.tags=(form.tags||[]).join(', ')
+    const isPost=pathKind(path)==='post'
+    const originalTags=isPost?(form.tags||[]).join(', '):''
+    if(isPost)form.tags=originalTags
     else form.bloglist=[...(form.bloglist||[])]
     const info=el('details','','cms-metadata');info.open=!parsed.body.trim();info.append(el('summary',this.t('文章信息','Document information')))
     const metadataChange=()=>{
       const updates=clone(form)
-      if(pathKind(path)==='post')updates.tags=String(form.tags||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean)
+      // A tag in an existing YAML list can itself contain a comma.
+      if(isPost)updates.tags=form.tags===originalTags
+        ? parsed.data.tags
+        : String(form.tags||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean)
       else updates.bloglist=[...form.bloglist]
       if(!updates.updatedDate)updates.updatedDate=undefined
       if(updates.heroImage&&!updates.heroImage.src)updates.heroImage=undefined
       for(const k of ['source','pixivLink'])if(!updates[k])updates[k]=undefined
       this.edit(path,writeArticle(this.file(path)!.content!,updates))
     }
-    info.append(this.form(pathKind(path)==='post'?articleFields.filter(f=>f.key!=='category'||!folderCategory(path)):collectionFields.filter(f=>f.key!=='bloglist'),form,metadataChange));target.append(info)
-    if(pathKind(path)==='collection')target.append(this.collectionPicker(form,metadataChange))
+    info.append(this.form(isPost?articleFields.filter(f=>f.key!=='category'||!folderCategory(path)):collectionFields.filter(f=>f.key!=='bloglist'),form,metadataChange));target.append(info)
+    if(!isPost)target.append(this.collectionPicker(form,metadataChange))
     target.append(this.markdownArea(parsed.body,text=>this.edit(path,writeArticle(this.file(path)!.content!,{},text)),path))
   }
   private availableArticles(en=this.en,picker=false){
